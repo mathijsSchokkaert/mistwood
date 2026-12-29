@@ -1,0 +1,78 @@
+:root {
+  --ground: #16231f;
+  --panel: #20312c;
+  --line: #3a5048;
+  --text: #edf2e9;
+  --muted: #adbfb5;
+  --lantern: #f2b84b;
+  font: 16px/1.4 'Segoe UI', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--ground);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font: 600 1.6rem/1.2 Georgia, serif;
+}
+
+h2 {
+  font-size: 1rem;
+  margin-bottom: 0.4rem;
+}
+
+small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover:enabled {
+  border-color: var(--lantern);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+button.primary {
+  background: var(--lantern);
+  border-color: var(--lantern);
+  color: #241a05;
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lantern);
+  outline-offset: 2px;
+}
