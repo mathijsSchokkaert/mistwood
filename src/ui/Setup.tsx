@@ -6,13 +6,14 @@ import { PLAYER_COLOURS } from './theme'
 interface Props {
   onStart: (seats: Seat[], seed: string) => void
   onLearn: () => void
+  onExplore: () => void
   /** Null if there is no unfinished game. */
   onContinue: (() => void) | null
 }
 
 const randomSeed = () => Math.random().toString(36).slice(2, 8)
 
-export function Setup({ onStart, onLearn, onContinue }: Props) {
+export function Setup({ onStart, onLearn, onExplore, onContinue }: Props) {
   const [players, setPlayers] = useState<Seat[]>([
     { name: '', level: null },
     { name: '', level: null },
@@ -33,6 +34,7 @@ export function Setup({ onStart, onLearn, onContinue }: Props) {
           </button>
         )}
         <button onClick={onLearn}>Learn to play</button>
+        <button onClick={onExplore}>Explore the cards</button>
       </div>
       <form
         onSubmit={(event) => {

@@ -1,5 +1,5 @@
-import { whyIllegal } from '../engine/engine'
 import type { Action, GameState } from '../engine/types'
+import { useWhyNot } from './rules'
 
 interface Props {
   state: GameState
@@ -11,7 +11,7 @@ interface Props {
 
 /** A button that is disabled, with the reason as its tooltip, while its action is illegal. */
 export function ActionButton({ state, action, label, canPlay, onAction }: Props) {
-  const problem = whyIllegal(state, action)
+  const problem = useWhyNot()(state, action)
   return (
     <button disabled={!canPlay || problem !== null} title={problem ?? undefined} onClick={() => onAction(action)}>
       {label}

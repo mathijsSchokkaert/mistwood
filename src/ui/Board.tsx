@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { whyIllegal } from '../engine/engine'
 import { tokenPrice } from '../engine/discoveries'
 import type { GameState, Hex, HexId } from '../engine/types'
 import { BarrierWall } from './BarrierWall'
 import { TokenArt } from './CardArt'
 import { centre, corners, SIZE } from './hexShape'
 import { MistLayer } from './MistLayer'
+import { useWhyNot } from './rules'
 import { describeDiscovery, PLAYER_COLOURS, TERRAIN_COLOURS, TERRAIN_SYMBOLS } from './theme'
 import { DiscoveryArt, Tile, TileDefs } from './TileArt'
 
@@ -35,9 +35,12 @@ interface Props {
   reach?: Set<HexId>
   /** The way each player went, to draw on the map. */
   routes?: HexId[][]
+  /** Hexes that an explanation is about. */
+  points?: HexId[]
 }
 
-export function Board({ state, onHex, showAll, canPlay, reach, routes = [] }: Props) {
+export function Board({ state, onHex, showAll, canPlay, reach, routes = [], points = [] }: Props) {
+  const whyNot = useWhyNot()
   const ids = Object.keys(state.hexes) as HexId[]
   const centres = ids.map(centre)
   const xs = centres.map(([x]) => x)
@@ -74,7 +77,7 @@ export function Board({ state, onHex, showAll, canPlay, reach, routes = [] }: Pr
       {ids.map((id) => {
         const hex = state.hexes[id]
         const [x, y] = centre(id)
-        const canMove = canPlay && whyIllegal(state, { type: 'move', to: id }) === null
+        const canMove = canPlay && whyNot(state, { type: 'move', to: id }) === null
         const label = describeHex(hex)
         const { discovery } = hex
         return (
@@ -142,6 +145,10 @@ export function Board({ state, onHex, showAll, canPlay, reach, routes = [] }: Pr
 
       {state.barriers.map((_, i) => (
         <BarrierWall key={i} state={state} index={i} />
+      ))}
+
+      {points.map((id) => (
+        <polygon key={id} className="point" transform={`translate(${centre(id).join(' ')})`} points={TILE_CORNERS} />
       ))}
 
       {/* Side by side, so routes that share a hex both stay visible. */}

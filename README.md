@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints and choose **Learn to play** for a short tutorial.
+Open the address it prints and choose **Learn to play** for a short practice race, or **Explore the cards** to try out every card in a small practice situation.
 
 ## Rules in short
 
@@ -40,9 +40,10 @@ Open the address it prints and choose **Learn to play** for a short tutorial.
 
 ## How it works
 
-The game is written in TypeScript and React, and has two parts:
+The game is written in TypeScript and React, and has three parts:
 
 - [`src/engine`](src/engine) holds the rules. It knows nothing about the screen. The game is plain data, and `applyAction(state, action)` returns the next state without changing the old one.
+- [`src/lessons`](src/lessons) holds the tutorial and the card lessons: made-up situations with steps, in which only the asked action is allowed.
 - [`src/ui`](src/ui) draws the state and sends the player's actions to the engine.
 
 All chance comes from the seed. A saved game is therefore just the seed, the players and the list of actions, which are played again when the game loads.

@@ -68,6 +68,7 @@
 
 .shortcuts {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   margin-top: 1.2rem;
 }
@@ -174,42 +175,117 @@
   }
 }
 
-.tutorial {
-  position: absolute;
-  top: 0.8rem;
-  left: 0.8rem;
-  z-index: 2;
-  display: grid;
-  gap: 0.4rem;
-  width: min(21rem, 90%);
-  padding: 0.8rem 1rem;
+/* A lesson explains things above the map, so it never covers what it talks about. */
+.lesson {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.2rem;
+  /* Room for the longest texts, so the map stays the same size. */
+  min-height: 8.2rem;
+  padding: 0.6rem 1rem;
   border: 2px solid var(--lantern);
   border-radius: 10px;
   background: var(--panel);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.5);
 }
 
-.tutorial h2 {
-  margin: 0;
+.lesson h2 {
+  margin: 0.1rem 0 0.2rem;
   font: 600 1.2rem/1.2 Georgia, serif;
 }
 
-.tutorial div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 0.3rem;
+.lesson p {
+  max-width: 38rem;
 }
 
-/* The part of the screen the tutorial talks about. */
+.lesson-buttons {
+  display: grid;
+  flex: none;
+  gap: 0.4rem;
+}
+
+/* The part of the screen a lesson talks about. */
 [data-show='hand'] .cards,
-[data-show='board'] .map-view,
+[data-show='map'] .map-view,
 [data-show='market'] .market,
 [data-show='barriers'] .barriers,
+[data-show='tokens'] .tokens,
 [data-show='end'] .end {
   border-radius: 8px;
-  outline: 3px solid var(--lantern);
+  outline: 2px solid var(--lantern);
   outline-offset: 3px;
+}
+
+/* What to click next: in a lesson, everything else is switched off. */
+.guided :is(.card, .offer, .prompt, .token, .end) button:enabled {
+  border-color: var(--lantern);
+  animation: glow 0.9s ease-in-out infinite alternate;
+}
+
+.guided .can-move .outline,
+.point {
+  animation: glow-tile 0.9s ease-in-out infinite alternate;
+}
+
+.point {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 4;
+  pointer-events: none;
+}
+
+.guided .can-move .outline {
+  fill: rgb(255 214 110 / 0.3);
+  stroke-width: 5;
+}
+
+@keyframes glow {
+  to {
+    box-shadow: 0 0 0 4px rgb(242 184 75 / 0.55);
+  }
+}
+
+@keyframes glow-tile {
+  to {
+    stroke-opacity: 0.35;
+  }
+}
+
+.explorer-page {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+
+.explorer-page header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-bottom: 1.2rem;
+}
+
+.card-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.8rem;
+}
+
+.card-choice {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  padding: 0 0.6rem 0.7rem;
+  overflow: hidden;
+  border-top: 4px solid var(--card);
+  background: var(--panel);
+}
+
+.card-choice .card-art {
+  width: calc(100% + 1.2rem);
+  height: 3.6rem;
+  margin: 0 -0.6rem 0.3rem;
 }
 
 .game.over {
@@ -991,7 +1067,8 @@
     grid-template-areas: 'header' 'map' 'side' '.';
   }
 
-  .prompt {
+  .prompt,
+  .lesson {
     flex-wrap: wrap;
   }
 

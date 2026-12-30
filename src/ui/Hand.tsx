@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react'
 import { CARD_TYPES, HAND_SIZE } from '../engine/cards'
 import { activeCard, isUnused, whyIllegal } from '../engine/engine'
-import type { Action, CardId, CardTypeId, GameState, PlayedCard } from '../engine/types'
+import type { Action, CardId, CardTypeId, CardUse, GameState, PlayedCard } from '../engine/types'
 import { ActionButton } from './ActionButton'
 import { CardArt } from './CardArt'
 import { CardUseLabel } from './CardUseLabel'
 import { previewOn } from './previewOn'
+import { useWhyNot } from './rules'
 import { CARD_COLOURS } from './theme'
 
 const CARD_ORDER = Object.keys(CARD_TYPES) as CardTypeId[]
@@ -21,6 +22,7 @@ interface Props {
 
 /** The current player's draw pile, hand and discard pile. */
 export function Hand({ state, canPlay, onAction, onPreview }: Props) {
+  const whyNot = useWhyNot()
   const player = state.players[state.currentPlayer]
   const active = activeCard(state)
   const byType = (a: CardId, b: CardId) =>
@@ -55,7 +57,7 @@ export function Hand({ state, canPlay, onAction, onPreview }: Props) {
         <small>
           Keep {kept}, draw {Math.max(0, HAND_SIZE - kept)}
         </small>
-        <button className="primary" disabled={!canPlay} onClick={() => onAction({ type: 'endTurn' })}>
+        <button className="primary" disabled={!canPlay || whyNot(state, { type: 'endTurn' }) !== null} onClick={() => onAction({ type: 'endTurn' })}>
           End turn
         </button>
       </div>
@@ -131,25 +133,27 @@ interface HandCardProps extends Props {
 
 /** A card with a button per use. Once played, it is raised and shows the chosen use and Cancel. */
 function HandCard({ state, id, played, isActive, canPlay, onAction, onPreview }: HandCardProps) {
+  const whyNot = useWhyNot()
   const preview = previewOn(id, onPreview)
   const type = state.cards[id]
   const { skill, singleUse } = CARD_TYPES[type]
 
   if (played === null) {
-    const whyNotRemovable = whyIllegal(state, { type: 'playCard', card: id, use: 'remove' })
+    const whyNotRemovable = whyNot(state, { type: 'playCard', card: id, use: 'remove' })
+    const isOff = (use: CardUse) => !canPlay || whyNot(state, { type: 'playCard', card: id, use }) !== null
     return (
       <article className="card" style={cardColour(type)} {...preview}>
         <CardTitle type={type} />
         {(['skill', 'supplies'] as const)
           .filter((use) => use === 'supplies' || skill !== null)
           .map((use) => (
-            <button key={use} disabled={!canPlay} onClick={() => onAction({ type: 'playCard', card: id, use })}>
+            <button key={use} disabled={isOff(use)} onClick={() => onAction({ type: 'playCard', card: id, use })}>
               <CardUseLabel type={type} use={use} />
             </button>
           ))}
         <div className="drop">
           <button
-            disabled={!canPlay}
+            disabled={isOff('discard')}
             title="Put it on your discard pile instead of keeping it for your next turn"
             onClick={() => onAction({ type: 'playCard', card: id, use: 'discard' })}
           >
@@ -157,7 +161,7 @@ function HandCard({ state, id, played, isActive, canPlay, onAction, onPreview }:
           </button>
           {state.turn.removals > 0 && (
             <button
-              disabled={!canPlay || whyNotRemovable !== null}
+              disabled={isOff('remove')}
               title={whyNotRemovable ?? 'Take it out of your deck for the rest of the game'}
               onClick={() => onAction({ type: 'playCard', card: id, use: 'remove' })}
             >

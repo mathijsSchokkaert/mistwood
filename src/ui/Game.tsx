@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { activeCard, whyIllegal } from '../engine/engine'
+import { useEffect, useState, type ReactNode } from 'react'
+import { activeCard } from '../engine/engine'
 import type { GameRecord } from '../engine/history'
 import { reachWith } from '../engine/reach'
-import type { Action, CardId, GameState, Skill } from '../engine/types'
+import type { Action, CardId, GameState, HexId, Skill } from '../engine/types'
+import type { Spot } from '../lessons/lesson'
 import { ActionButton } from './ActionButton'
 import { isFinalStretch, isNearFire } from './atmosphere'
 import { BarrierPanel, Barriers } from './Barriers'
@@ -11,29 +12,40 @@ import { TokenArt } from './CardArt'
 import { EndScreen } from './EndScreen'
 import { ComputerHand, Hand } from './Hand'
 import { Market, type MarketTab } from './Market'
+import { useWhyNot } from './rules'
 import { isMuted, setAmbience, setMuted } from './sound'
 import { TerrainIcon } from './TerrainIcon'
 import { describeDiscovery, PLAYER_COLOURS, SKILL_NAMES, SKILL_TERRAIN } from './theme'
-import { Tutorial } from './Tutorial'
-import { TUTORIAL_STEPS } from './tutorialSteps'
 import { useReplay } from './useReplay'
 import { Tokens } from './Tokens'
 import { describeAction, summariseTurns, type PlayedAction } from './turnSummary'
 
+/** What a lesson adds to the screen. */
+interface LessonView {
+  panel: ReactNode
+  step: number
+  /** What it draws attention to. */
+  spot?: Spot
+  points?: HexId[]
+  tab: MarketTab
+}
+
 interface Props {
   state: GameState
-  record: GameRecord
+  /** Null for a lesson, which isn't a real game. */
+  record: GameRecord | null
   isComputerTurn: boolean
   computerActions: PlayedAction[]
-  isTutorial: boolean
-  onEndTutorial: () => void
+  lesson?: LessonView
   onAction: (action: Action) => void
   onNewGame: () => void
 }
 
-export function Game({ state, record, isComputerTurn, computerActions, isTutorial, onEndTutorial, onAction, onNewGame }: Props) {
+export function Game({ state, record, isComputerTurn, computerActions, lesson, onAction, onNewGame }: Props) {
+  const whyNot = useWhyNot()
   const [message, setMessage] = useState('')
-  const [marketTab, setMarketTab] = useState<MarketTab>('market')
+  const [chosenTab, setChosenTab] = useState<MarketTab>('market')
+  const marketTab = lesson?.tab ?? chosenTab
   const [showAll, setShowAll] = useState(false)
   const player = state.players[state.currentPlayer]
   const winner = state.players.find((p) => p.id === state.winner)
@@ -46,7 +58,6 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
   const preview = previewed !== null && owned.includes(previewed) ? previewed : active?.card
   const reach = canPlay && preview !== undefined ? reachWith(state, preview) : undefined
 
-  const [tutorialStep, setTutorialStep] = useState(0)
   const { story, step, isPlaying, restart } = useReplay(record, winner !== undefined)
   // During the replay, everyone stands where they were at that moment.
   const shown = story === null ? state : { ...state, players: state.players.map((p, i) => ({ ...p, position: story.positions[step][i] })) }
@@ -61,6 +72,9 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
 
   const { discovery } = state.hexes[player.position]
   const place = state.places[state.visited.at(-1)!]
+  // A lesson says something new at each step, so an old message no longer fits.
+  const [messageStep, setMessageStep] = useState(lesson?.step)
+  const shownMessage = messageStep === lesson?.step ? message : ''
   const lastAction = computerActions.at(-1)
 
   const { removals, freeCards } = state.turn
@@ -73,13 +87,14 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
   /** Performs a legal action, or explains why it isn't one. */
   function attempt(action: Action) {
     if (!canPlay) return
-    const problem = whyIllegal(state, action)
+    const problem = whyNot(state, action)
     setMessage(problem ?? '')
+    setMessageStep(lesson?.step)
     if (problem === null) onAction(action)
   }
 
   return (
-    <main className={`game${isFinal ? ' final-stretch' : ''}${winner ? ' over' : ''}`} data-show={isTutorial ? TUTORIAL_STEPS[tutorialStep].spot : undefined}>
+    <main className={`game${isFinal ? ' final-stretch' : ''}${winner ? ' over' : ''}${lesson ? ' guided' : ''}`} data-show={lesson?.spot}>
       <header>
         <h1>Mistwood</h1>
         <ul className="players">
@@ -96,7 +111,11 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
           ))}
         </ul>
         <span className="seed-label">
-          Seed: <strong>{record.seed}</strong>
+          {record && (
+            <>
+              Seed: <strong>{record.seed}</strong>
+            </>
+          )}
         </span>
         <button
           aria-pressed={!isSilent}
@@ -107,19 +126,19 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
         >
           {isSilent ? 'Sound off' : 'Sound on'}
         </button>
-        <button onClick={onNewGame}>New game</button>
+        {!lesson && <button onClick={onNewGame}>New game</button>}
       </header>
 
       <section className="map">
+        {lesson?.panel}
         <div className="map-view">
-          <Board state={shown} showAll={showAll || winner !== undefined} canPlay={canPlay} reach={reach} routes={routes} onHex={(to) => attempt({ type: 'move', to })} />
+          <Board state={shown} showAll={showAll || winner !== undefined || lesson !== undefined} canPlay={canPlay} reach={reach} routes={routes} points={lesson?.points} onHex={(to) => attempt({ type: 'move', to })} />
           <div className="light" />
           {/* A new key replays the animation, which ends with the banner hidden. */}
-          <p className="banner" role="status" key={isFinal ? 'final' : place}>
+          {!lesson && <p className="banner" role="status" key={isFinal ? 'final' : place}>
             <small>{isFinal ? 'The final stretch' : state.visited.length === 1 ? 'The race starts in' : 'Discovered'}</small>
             {isFinal ? 'The observatory is near' : place}
-          </p>
-          {isTutorial && !winner && <Tutorial state={state} step={tutorialStep} onStep={setTutorialStep} onEnd={onEndTutorial} />}
+          </p>}
           <div className="prompts">
           {canPlay && <BarrierPanel state={state} canPlay={canPlay} onAction={attempt} />}
           {discovery?.claimedBy === null && canPlay && (
@@ -139,12 +158,12 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
             ? `${winner.name} wins the race to the observatory!`
             : isComputerTurn && lastAction?.player === state.currentPlayer
               ? describeAction(player.name, lastAction.action, state.cards)
-              : message ||
+              : shownMessage ||
               [
                 hint,
                 summariseTurns(computerActions, state.players),
                 someoneArrived && 'Someone has arrived: this is the last round.',
-                canPlay && !hint && computerActions.length === 0 && !someoneArrived && 'Play a card, then pick a glowing hex.',
+                canPlay && !lesson && !hint && computerActions.length === 0 && !someoneArrived && 'Play a card, then pick a glowing hex.',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -154,7 +173,7 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
           <button disabled={isPlaying} onClick={restart}>
             {isPlaying ? 'Replaying the race...' : 'Watch the race again'}
           </button>
-        ) : (
+        ) : lesson ? null : (
           <button aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>
             Whole map
           </button>
@@ -184,8 +203,8 @@ export function Game({ state, record, isComputerTurn, computerActions, isTutoria
         </section>
 
         {/* The reserve is twice as big as the market, so it gets this space too. */}
-        {marketTab === 'market' && <Barriers state={state} />}
-        <Market state={state} canPlay={canPlay} onAction={attempt} tab={marketTab} onTab={setMarketTab} />
+        {marketTab === 'market' && state.barriers.length > 0 && <Barriers state={state} />}
+        <Market state={state} canPlay={canPlay} onAction={attempt} tab={marketTab} onTab={lesson ? undefined : setChosenTab} />
       </aside>
       )}
 

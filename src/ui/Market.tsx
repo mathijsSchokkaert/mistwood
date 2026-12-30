@@ -14,7 +14,8 @@ interface Props {
   canPlay: boolean
   onAction: (action: Action) => void
   tab: MarketTab
-  onTab: (tab: MarketTab) => void
+  /** Left out if the tab can't be changed now. */
+  onTab?: (tab: MarketTab) => void
 }
 
 /** The piles for sale, with the reserve on a second tab. Sold-out piles are not shown. */
@@ -28,13 +29,14 @@ export function Market({ state, canPlay, onAction, tab, onTab }: Props) {
   return (
     <section className="market">
       <div className="tabs">
-        <button aria-pressed={tab === 'market'} onClick={() => onTab('market')}>
+        <button aria-pressed={tab === 'market'} disabled={!onTab} onClick={() => onTab?.('market')}>
           Market
         </button>
         <button
           aria-pressed={tab === 'reserve'}
+          disabled={!onTab}
           title={isOpen ? 'A pile you buy from moves to the empty spot on the market' : 'You can buy here once a market pile sells out'}
-          onClick={() => onTab('reserve')}
+          onClick={() => onTab?.('reserve')}
         >
           Reserve <small>{isOpen ? 'open' : 'closed'}</small>
         </button>
@@ -53,7 +55,7 @@ export function Market({ state, canPlay, onAction, tab, onTab }: Props) {
         ))}
         {tab === 'market' &&
           Array.from({ length: emptySpots }, (_, i) => (
-            <button key={i} className="empty-spot" onClick={() => onTab('reserve')}>
+            <button key={i} className="empty-spot" disabled={!onTab} onClick={() => onTab?.('reserve')}>
               Empty spot
               <small>Pick from the reserve</small>
             </button>

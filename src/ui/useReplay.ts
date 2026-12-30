@@ -5,8 +5,8 @@ const LONGEST_MS = 9000
 const STEP_MS = { min: 60, max: 350 }
 
 /** Once a game is over: what happened, and a step through all its moves that plays by itself. */
-export function useReplay(record: GameRecord, isOver: boolean) {
-  const story = useMemo(() => (isOver ? tellStory(record) : null), [record, isOver])
+export function useReplay(record: GameRecord | null, isOver: boolean) {
+  const story = useMemo(() => (record !== null && isOver ? tellStory(record) : null), [record, isOver])
   const [step, setStep] = useState(0)
   const last = story === null ? 0 : story.positions.length - 1
 
