@@ -55,4 +55,4 @@ Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 
 Mistwood is inspired by the board game *The Quest for El Dorado* by Reiner Knizia. It is an independent fan project with its own name, maps, cards and art, and is not connected to that game's designer or publishers.
 
-The code is available under the [MIT License](LICENSE).
+You may use, change and share the code for free, but you may not sell it or a product or service based on it. The exact terms are in the [LICENSE](LICENSE): the MIT License with the Commons Clause.

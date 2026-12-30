@@ -25,7 +25,7 @@
     "vitest": "^4.1.12"
   },
   "description": "A deck-building race through a misty forest, for 2 to 4 players on one screen",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mathijsSchokkaert/mistwood.git"
