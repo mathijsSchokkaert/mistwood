@@ -1,78 +1,86 @@
+import { useEffect, useRef } from 'react'
 import { whyIllegal } from '../engine/engine'
-import { neighbours, parseHex } from '../engine/hex'
-import type { GameState, HexId, Terrain } from '../engine/types'
-import { PLAYER_COLOURS, TERRAIN_COLOURS } from './theme'
+import { tokenPrice } from '../engine/discoveries'
+import type { GameState, Hex, HexId } from '../engine/types'
+import { BarrierWall } from './BarrierWall'
+import { TokenArt } from './CardArt'
+import { centre, corners, SIZE } from './hexShape'
+import { MistLayer } from './MistLayer'
+import { describeDiscovery, PLAYER_COLOURS, TERRAIN_COLOURS, TERRAIN_SYMBOLS } from './theme'
+import { DiscoveryArt, Tile, TileDefs } from './TileArt'
 
-const SIZE = 40
-const WIDTH = Math.sqrt(3) * SIZE
+/** Screen pixels per map unit when following the explorers. */
+const ZOOM = 1.15
 
-function centre(id: HexId): [x: number, y: number] {
-  const [q, r] = parseHex(id)
-  return [WIDTH * (q + r / 2), SIZE * 1.5 * r]
-}
+const TILE_CORNERS = corners(SIZE - 1.5)
+const STAR = 'M0 -33 l3 6.5 7 .8 -5.2 4.8 1.4 7 -6.2 -3.5 -6.2 3.5 1.4 -7 -5.2 -4.8 7 -.8z'
 
-const CORNERS = Array.from({ length: 6 }, (_, i) => {
-  const angle = (Math.PI / 180) * (60 * i - 30)
-  return `${(SIZE - 1.5) * Math.cos(angle)},${(SIZE - 1.5) * Math.sin(angle)}`
-}).join(' ')
-
-const TERRAIN_ICONS: Record<Terrain, string> = {
-  meadow: 'M-10 8 Q-9 0 -13 -5 M-10 8 Q-9 -2 -6 -7 M4 8 Q5 0 1 -5 M4 8 Q5 -2 9 -7',
-  cliff: 'M-15 8 L-5 -9 L1 1 L6 -5 L15 8 Z',
-  marsh: 'M-14 -4 q3.5 -5 7 0 t7 0 t7 0 t7 0 M-14 5 q3.5 -5 7 0 t7 0 t7 0 t7 0',
-}
-
-/** The shared side of two neighbouring hexes, as an SVG path. */
-function sharedEdge(a: HexId, b: HexId): string {
-  const [ax, ay] = centre(a)
-  const [bx, by] = centre(b)
-  const [mx, my] = [(ax + bx) / 2, (ay + by) / 2]
-  // Perpendicular to the line between the centres, half a side long.
-  const [dx, dy] = [((ay - by) / WIDTH) * (SIZE / 2), ((bx - ax) / WIDTH) * (SIZE / 2)]
-  return `M${mx - dx} ${my - dy} L${mx + dx} ${my + dy}`
+function describeHex(hex: Hex): string {
+  const place = hex.isGoal ? 'Observatory, ' : ''
+  if (!hex.revealed) return `${place}Mist`
+  if (hex.terrain === 'fire') return 'Fire, nobody can enter'
+  const { discovery } = hex
+  const found = !discovery ? '' : discovery.claimedBy === null ? `. ${describeDiscovery(discovery.token)}` : '. The token here is gone'
+  return `${place}${hex.terrain}, cost ${hex.cost}${found}`
 }
 
 interface Props {
   state: GameState
   onHex: (id: HexId) => void
+  /** Fit the whole map in view instead of following the current explorer. */
+  showAll: boolean
+  /** False while the computer plays. */
+  canPlay: boolean
+  /** Hexes to mark as within reach of a card. */
+  reach?: Set<HexId>
+  /** The way each player went, to draw on the map. */
+  routes?: HexId[][]
 }
 
-export function Board({ state, onHex }: Props) {
+export function Board({ state, onHex, showAll, canPlay, reach, routes = [] }: Props) {
   const ids = Object.keys(state.hexes) as HexId[]
   const centres = ids.map(centre)
   const xs = centres.map(([x]) => x)
   const ys = centres.map(([, y]) => y)
   const [left, top] = [Math.min(...xs) - SIZE - 4, Math.min(...ys) - SIZE - 4]
-  const viewBox = [left, top, Math.max(...xs) + SIZE + 4 - left, Math.max(...ys) + SIZE + 4 - top].join(' ')
+  const [width, height] = [Math.max(...xs) + SIZE + 4 - left, Math.max(...ys) + SIZE + 4 - top]
+  const bounds = { left, top, width, height }
+
+  // The map is bigger than the screen, so keep the current explorer in the middle.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [x, y] = centre(state.players[state.currentPlayer].position)
+  const [across, down] = [(x - left) / width, (y - top) / height]
+  useEffect(() => {
+    const element = scroller.current
+    element?.scrollTo({
+      left: across * element.scrollWidth - element.clientWidth / 2,
+      top: down * element.scrollHeight - element.clientHeight / 2,
+    })
+  }, [across, down, showAll])
 
   // Initials, or turn-order numbers if two players share an initial.
   const initials = state.players.map((p) => p.name.slice(0, 1).toUpperCase())
   const tokenLabels = new Set(initials).size === initials.length ? initials : initials.map((_, i) => i + 1)
 
-  const barrierPaths = state.barriers.map((barrier, i) =>
-    barrier.clearedBy !== null
-      ? ''
-      : ids
-          .filter((id) => state.hexes[id].section <= i)
-          .flatMap((id) =>
-            neighbours(id)
-              .filter((other) => Object.hasOwn(state.hexes, other) && state.hexes[other].section > i)
-              .map((other) => sharedEdge(id, other)),
-          )
-          .join(' '),
-  )
-
   return (
-    <svg className="board" viewBox={viewBox} aria-label="Map">
+    <div className="board-scroller" ref={scroller}>
+    <svg
+      className="board"
+      viewBox={`${left} ${top} ${width} ${height}`}
+      style={showAll ? { width: '100%', height: '100%' } : { width: width * ZOOM, height: height * ZOOM }}
+      aria-label="Map"
+    >
+      <TileDefs />
       {ids.map((id) => {
         const hex = state.hexes[id]
         const [x, y] = centre(id)
-        const canMove = whyIllegal(state, { type: 'move', to: id }) === null
-        const label = !hex.revealed ? 'Mist' : `${hex.isGoal ? 'Observatory, ' : ''}${hex.terrain}, cost ${hex.cost}`
+        const canMove = canPlay && whyIllegal(state, { type: 'move', to: id }) === null
+        const label = describeHex(hex)
+        const { discovery } = hex
         return (
           <g
             key={id}
-            className={`hex${canMove ? ' can-move' : ''}`}
+            className={`hex${canMove ? ' can-move' : ''}${reach?.has(id) ? ' in-reach' : ''}`}
             transform={`translate(${x} ${y})`}
             role="button"
             tabIndex={canMove ? 0 : -1}
@@ -85,23 +93,67 @@ export function Board({ state, onHex }: Props) {
               onHex(id)
             }}
           >
-            <polygon points={CORNERS} fill={hex.revealed ? TERRAIN_COLOURS[hex.terrain] : '#a7b8b6'} />
-            {hex.revealed ? (
+            <title>{label}</title>
+            <polygon points={TILE_CORNERS} fill={TERRAIN_COLOURS[hex.revealed ? hex.terrain : 'mist']} />
+            {hex.revealed && (
               <>
-                <path className="terrain" d={TERRAIN_ICONS[hex.terrain]} />
-                <text className="cost" y={29}>
-                  {hex.cost}
-                </text>
+                <Tile id={id} terrain={hex.terrain} cost={hex.cost} isPlain={discovery !== undefined} />
+                {discovery && (
+                  <g className={discovery.claimedBy === null ? 'discovery' : 'discovery claimed'} transform="translate(0 -5)">
+                    <DiscoveryArt token={discovery.token} />
+                    {discovery.claimedBy === null && (
+                      <>
+                        <g className="price" transform="translate(0 -25)">
+                          <rect x={-6 - 4 * tokenPrice(discovery.token)} y={-7} width={12 + 8 * tokenPrice(discovery.token)} height={14} rx={7} />
+                          {/* One little card for each card it costs. */}
+                          {Array.from({ length: tokenPrice(discovery.token) }, (_, i) => (
+                            <path key={i} d={`M${(i - (tokenPrice(discovery.token) - 1) / 2) * 9 - 3} -4.5 h6 v9 h-6 z`} />
+                          ))}
+                        </g>
+                        <g transform="translate(18 1)">
+                          <TokenArt type={discovery.token} size={13} />
+                        </g>
+                      </>
+                    )}
+                  </g>
+                )}
+                {hex.terrain !== 'fire' && (
+                  <g className="cost" transform="translate(0 24)">
+                    <rect x={-15} y={-8} width={30} height={16} rx={8} />
+                    <path className="terrain" transform="translate(-6 0) scale(.42)" d={TERRAIN_SYMBOLS[hex.terrain]} />
+                    <text x={7} y={5}>
+                      {hex.cost}
+                    </text>
+                  </g>
+                )}
               </>
-            ) : (
-              <path className="mist" d="M-18 -5 q9 -8 18 0 t18 0 M-18 7 q9 -8 18 0 t18 0" />
             )}
-            {hex.isGoal && <path className="goal" d="M0 -33 l3 6.5 7 .8 -5.2 4.8 1.4 7 -6.2 -3.5 -6.2 3.5 1.4 -7 -5.2 -4.8 7 -.8z" />}
+            <polygon className="outline" points={TILE_CORNERS} />
           </g>
         )
       })}
 
-      {barrierPaths.map((path, i) => path && <path key={i} className="barrier" d={path} />)}
+      <MistLayer state={state} bounds={bounds} />
+      {ids
+        .filter((id) => state.hexes[id].isGoal)
+        .map((id) => (
+          <path key={id} className="goal" data-hex={id} transform={`translate(${centre(id).join(' ')})`} d={STAR} />
+        ))}
+
+      {state.barriers.map((_, i) => (
+        <BarrierWall key={i} state={state} index={i} />
+      ))}
+
+      {/* Side by side, so routes that share a hex both stay visible. */}
+      {routes.map((route, i) => (
+        <polyline
+          key={i}
+          className="route"
+          stroke={PLAYER_COLOURS[i]}
+          transform={`translate(${(i - (routes.length - 1) / 2) * 7} ${(i - (routes.length - 1) / 2) * 7})`}
+          points={route.map((id) => centre(id).join()).join(' ')}
+        />
+      ))}
 
       {state.players.map((player, i) => {
         const [x, y] = centre(player.position)
@@ -114,11 +166,16 @@ export function Board({ state, onHex }: Props) {
             className={`explorer${i === state.currentPlayer ? ' current' : ''}`}
             style={{ transform: `translate(${x + offset}px, ${y}px)` }}
           >
-            <circle r={14} fill={PLAYER_COLOURS[i]} />
-            <text y={5}>{tokenLabels[i]}</text>
+            <ellipse className="shadow" cy={13} rx={13} ry={5} />
+            {/* A new key restarts the little hop on every step. */}
+            <g className="hop" key={player.position}>
+              <circle r={14} fill={PLAYER_COLOURS[i]} />
+              <text y={5}>{tokenLabels[i]}</text>
+            </g>
           </g>
         )
       })}
     </svg>
+    </div>
   )
 }

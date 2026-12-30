@@ -5,6 +5,7 @@
   --text: #edf2e9;
   --muted: #adbfb5;
   --lantern: #f2b84b;
+  --mist: #a7b8b6;
   font: 16px/1.4 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
   background: var(--ground);
@@ -43,7 +44,8 @@ small {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
   background: var(--ground);
@@ -54,6 +56,12 @@ input {
 
 button {
   cursor: pointer;
+}
+
+input[type='checkbox'] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--lantern);
 }
 
 button:hover:enabled {
