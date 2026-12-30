@@ -4,7 +4,7 @@ Thanks for helping! For a bigger change, such as a new rule or card, please open
 
 ## Getting started
 
-Follow the steps under "Play" in the [README](README.md), then create a branch for your change.
+Follow the steps under "Run it yourself" in the [README](README.md), then create a branch for your change.
 
 ## Before you open a pull request
 

@@ -8,6 +8,12 @@ For 2 to 4 players on one screen. The computer can take any seat.
 
 ## Play
 
+[![Play now](docs/play-now.png)](https://mathijsschokkaert.github.io/mistwood/)
+
+It runs in your browser, with nothing to install. Choose **Learn to play** for a short practice race, or **Explore the cards** to try out every card in a small practice situation.
+
+## Run it yourself
+
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```sh
@@ -17,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints and choose **Learn to play** for a short practice race, or **Explore the cards** to try out every card in a small practice situation.
+Open the address it prints.
 
 ## Rules in short
 
