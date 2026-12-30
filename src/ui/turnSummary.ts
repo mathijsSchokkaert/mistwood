@@ -29,7 +29,7 @@ export function describeAction(name: string, action: Action, cards: Record<CardI
     case 'move':
       return `${name} moves on.`
     case 'breakBarrier':
-      return `${name} breaks a part of barrier ${action.barrier + 1}.`
+      return `${name} breaks barrier ${action.barrier + 1}.`
     case 'claim':
       return `${name} takes the token here.`
     case 'buy':
@@ -49,7 +49,7 @@ export function summariseTurns(history: PlayedAction[], players: Player[]): stri
       const moves = actions.filter((a) => a.type === 'move').length
       const parts = moves > 0 ? [`moved ${moves} ${moves === 1 ? 'hex' : 'hexes'}`] : []
       const broken = actions.filter((a) => a.type === 'breakBarrier').length
-      if (broken > 0) parts.push(`broke ${broken} barrier ${broken === 1 ? 'part' : 'parts'}`)
+      if (broken > 0) parts.push(broken === 1 ? 'broke a barrier' : `broke ${broken} barriers`)
       for (const action of actions) {
         if (action.type === 'playCard' && action.use === 'remove') parts.push('removed a card')
         if (action.type === 'claim') parts.push('took a token')

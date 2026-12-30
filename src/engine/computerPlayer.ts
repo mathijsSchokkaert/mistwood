@@ -1,8 +1,9 @@
 import { CARD_TYPES, STARTING_DECK, TERRAIN_SKILL } from './cards'
-import { planBarrier } from './barrierPlan'
+import { waysToOpen } from './barrierPlan'
 import { tokenPrice } from './discoveries'
-import { activeCard, barriersBetween, isReserveOpen, whyIllegal } from './engine'
+import { barriersBetween, isReserveOpen, whyIllegal } from './engine'
 import { neighbours } from './hex'
+import { activeCard } from './movement'
 import type { Action, Barrier, CardId, CardTypeId, GameState, Hex, HexId, Player, Skill, Terrain } from './types'
 
 // The computer plays fair: it never looks at the terrain under the mist, the order of its deck
@@ -140,7 +141,7 @@ function createRouteFinder(state: GameState): RouteFinder {
     const cost = (hex: Hex) => (!hex.revealed ? mist : hex.terrain === 'fire' ? Infinity : effort({ terrain: hex.terrain, cost: hex.cost }))
     const effortFor = ({ parts, revealed }: Barrier) =>
       revealed
-        ? parts.reduce((sum, { terrain, isBroken }) => (isBroken ? sum : sum + effort({ terrain, cost: 1 })), 0)
+        ? parts.reduce((sum, terrain) => sum + effort({ terrain, cost: 1 }), 0)
         : (EXPECTED_PARTS / TERRAINS.length) * TERRAINS.reduce((sum, terrain) => sum + effort({ terrain, cost: 1 }), 0)
     const bonus = (hex: Hex) => (hex.revealed && hex.discovery?.claimedBy === null ? DISCOVERY_VALUE : 0)
     const enter = hexes.map((hex, i) => Math.max(MIN_EFFORT, cost(hex) - bonus(hex)) + (occupied.has(ids[i]) ? OCCUPIED_EFFORT : 0))
@@ -184,7 +185,7 @@ function planWithSkill(state: GameState, player: Player, type: CardTypeId, left:
   /** The most points left on arrival at each hex so far; arriving with fewer is pointless. */
   const visited = new Map<HexId, number>()
 
-  function explore(here: HexId, pointsLeft: number, first: Action | null, cleared: number[]) {
+  function explore(here: HexId, pointsLeft: number, first: Action | null) {
     if ((visited.get(here) ?? -1) >= pointsLeft) return
     visited.set(here, pointsLeft)
     const progress = costs[player.position] - costs[here]
@@ -195,30 +196,14 @@ function planWithSkill(state: GameState, player: Player, type: CardTypeId, left:
       const hex = state.hexes[to]
       if (!hex.revealed || hex.terrain === 'fire' || costs[to] === undefined) continue
       if (!hex.isGoal && state.players.some((p) => p.position === to)) continue
-
-      let remaining: number | null = pointsLeft
-      let next: Action = { type: 'move', to }
-      const [barrier] = barriersBetween(state, here, to).filter((b) => !cleared.includes(b))
-      if (barrier !== undefined) {
-        // What a hidden barrier takes only shows once the player stands beside it.
-        const { parts, revealed } = state.barriers[barrier]
-        if (!revealed) continue
-        // All of it has to break this turn. If that takes several cards, chooseAction handles it.
-        const left = parts.filter((part) => !part.isBroken)
-        for (const { terrain } of left) remaining = remaining === null ? null : payAs(terrain, 1, remaining)
-        if (remaining === null) continue
-        next = { type: 'breakBarrier', barrier, part: parts.indexOf(left[0]) }
-        // Opening it is progress in itself, even if another card has to make the move.
-        const gain = costs[player.position] - costs[here] + left.length
-        if (costs[to] < costs[here] && gain > best.progress) best = { progress: gain, action: first ?? next }
-      }
-      remaining = payAs(hex.terrain, hex.cost, remaining)
-      if (remaining === null) continue
-      explore(to, remaining, first ?? next, barrier === undefined ? cleared : [...cleared, barrier])
+      // Opening a barrier uses up the card, so it can't bring the player through as well.
+      if (barriersBetween(state, here, to).length > 0) continue
+      const remaining = payAs(hex.terrain, hex.cost, pointsLeft)
+      if (remaining !== null) explore(to, remaining, first ?? { type: 'move', to })
     }
   }
 
-  explore(player.position, left, null, [])
+  explore(player.position, left, null)
   return best
 }
 
@@ -232,7 +217,7 @@ function cardsToKeep(state: GameState, player: Player, costs: Record<HexId, numb
       .sort((a, b) => costs[a] - costs[b])
     if (to === undefined || !state.hexes[to].revealed) break
     const parts = barriersBetween(state, here, to).flatMap((b) => (state.barriers[b].revealed ? state.barriers[b].parts : []))
-    const ahead = [...parts.filter((part) => !part.isBroken).map(({ terrain }) => ({ terrain, cost: 1 })), state.hexes[to]]
+    const ahead = [...parts.map((terrain) => ({ terrain, cost: 1 })), state.hexes[to]]
     for (const { terrain, cost } of ahead) {
       if (terrain === 'fire') continue
       const card = player.hand.find((id) => !kept.includes(id) && timesPayable(state.cards[id], terrain, cost) > 0)
@@ -259,13 +244,11 @@ export function chooseAction(state: GameState, { margin, takesTokens, playsBestC
   const drawing = [...player.tokens, ...player.hand].find((card) => CARD_TYPES[state.cards[card]].skill?.kind === 'draw')
   if (drawing !== undefined) return { type: 'playCard', card: drawing, use: 'skill' }
 
-  // Open a barrier on the way if these cards can do it this turn. Nothing may interrupt that.
+  // Open a barrier on the way if these cards can do it.
   const beyond = neighbours(player.position).filter((id) => costs[id] < costs[player.position])
   for (const barrier of new Set(beyond.flatMap((id) => barriersBetween(state, player.position, id)))) {
-    const step = planBarrier(state, barrier)?.[0]
-    if (step === undefined) continue
-    if (step.card === activeCard(state)?.card) return { type: 'breakBarrier', barrier, part: step.part }
-    return { type: 'playCard', card: step.card, use: 'skill' }
+    const [way] = waysToOpen(state, barrier)
+    if (way !== undefined) return { type: 'breakBarrier', barrier, cards: way.cards }
   }
 
   const gainOf = (type: CardTypeId) => costs[player.position] - costWith([...types, type])

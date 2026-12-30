@@ -1,7 +1,7 @@
 import { CARD_TYPES } from '../engine/cards'
 import { hexAt } from '../engine/hex'
 import type { CardTypeId } from '../engine/types'
-import { move, play, scene, type Lesson, type Step } from './lesson'
+import { breakWith, move, play, scene, type Lesson, type Step } from './lesson'
 
 /** A made-up moment in a game for each card that can be bought. The last step says when to buy it. */
 const LESSONS: Partial<Record<CardTypeId, { start: Lesson['start']; steps: Step[] }>> = {
@@ -50,7 +50,7 @@ const LESSONS: Partial<Record<CardTypeId, { start: Lesson['start']; steps: Step[
       { title: 'Water and a barrier', text: 'You want to cross two water tiles and break a barrier that takes 1 Wade. That is 3 Wade in total.', points: [hexAt(1, 1), hexAt(2, 1)], spot: 'barriers' },
       { title: 'Play the Ferryman', text: 'It has 3 Wade.', asks: [play('ferryman')], spot: 'hand' },
       { title: 'Cross the water', text: 'Take both water tiles. You keep 1 point.', asks: [move(hexAt(1, 1)), move(hexAt(2, 1))], spot: 'map' },
-      { title: 'Break the barrier', text: 'Points left on a card can also break barriers. Click Break.', asks: [{ type: 'breakBarrier', barrier: 0, part: 0 }], spot: 'map' },
+      { title: 'Break the barrier', text: 'The point you have left is enough. Click “Break barrier”.', asks: [breakWith('ferryman')], spot: 'map' },
       { title: 'When to buy it', text: 'When there is water ahead, or a barrier that takes Wade. Your starting deck has only two Waders.' },
     ],
   },
@@ -64,8 +64,7 @@ const LESSONS: Partial<Record<CardTypeId, { start: Lesson['start']; steps: Step[
     }),
     steps: [
       { title: 'The wrong cards', text: 'This barrier takes 1 Climb, but you drew no Climber.', spot: 'barriers' },
-      { title: 'Play the Guide', text: 'It has 1 point that can be Trek, Climb or Wade. You choose when you use it.', asks: [play('guide')], spot: 'hand' },
-      { title: 'Use it as Climb', text: 'Break the barrier with it.', asks: [{ type: 'breakBarrier', barrier: 0, part: 0 }], spot: 'map' },
+      { title: 'Break it with the Guide', text: 'The Guide has 1 point that can be Trek, Climb or Wade. Here it counts as Climb. Click “Break barrier”.', asks: [breakWith('guide')], spot: 'map' },
       { title: 'Walk through', text: 'Now a Porter gets you to the other side.', asks: [play('porter'), move(hexAt(3, 1))], spot: 'hand' },
       { title: 'When to buy it', text: 'When you keep getting stuck on small obstacles. It is cheap and always useful, but it won’t take you far: tiles that cost 2 or 3 are too much for it.' },
     ],
@@ -104,17 +103,18 @@ const LESSONS: Partial<Record<CardTypeId, { start: Lesson['start']; steps: Step[
   },
   trailmaster: {
     start: scene({
-      rows: ['w1 c1 m2 | m1 w1 c1', 'm1 m2 m1 | m1 c1 m1', 'c1 w2 c1 | w1 m1 m2', 'm1 m1 c1 | m1 m1 m1'],
+      rows: ['w1 c1 m2 | m1 w1 c1', 'm1 m2 m1 | m1 m1 m1', 'c1 w2 c1 | w1 m1 m2', 'm1 m1 c1 | m1 m1 m1'],
       barriers: [['meadow']],
       at: hexAt(0, 1),
       rivalAt: hexAt(0, 3),
       hand: ['trailmaster', 'porter', 'climber', 'wader'],
     }),
     steps: [
-      { title: 'A long way over meadows', text: 'Three meadows and a barrier that takes Trek. Together they cost 5.', points: [hexAt(1, 1), hexAt(2, 1), hexAt(3, 1)], spot: 'barriers' },
+      { title: 'A long way over meadows', text: 'Four meadows that together cost 5, with a barrier in between that takes 1 Trek.', points: [hexAt(1, 1), hexAt(2, 1), hexAt(3, 1), hexAt(4, 1)], spot: 'barriers' },
       { title: 'Play the Trailmaster', text: 'It has 5 Trek, the most of all cards you can use again and again.', asks: [play('trailmaster')], spot: 'hand' },
-      { title: 'Up to the barrier', text: 'Cross the first two meadows, for 2 + 1.', asks: [move(hexAt(1, 1)), move(hexAt(2, 1))], spot: 'map' },
-      { title: 'Break it and walk on', text: 'Break the barrier for 1, and use your last point to walk through. All that with one card.', asks: [{ type: 'breakBarrier', barrier: 0, part: 0 }, move(hexAt(3, 1))], spot: 'map' },
+      { title: 'Up to the barrier', text: 'Cross the first two meadows, for 2 + 1. You keep 2 points.', asks: [move(hexAt(1, 1)), move(hexAt(2, 1))], spot: 'map' },
+      { title: 'Break it with a Porter', text: 'Cards that break a barrier are used up. With the Trailmaster you would lose its last points, so click “Break barrier” and choose the Porter.', asks: [breakWith('porter')], spot: 'map' },
+      { title: 'And walk on', text: 'The Trailmaster can go on with the 2 points it has left.', asks: [move(hexAt(3, 1)), move(hexAt(4, 1))], spot: 'map' },
       { title: 'When to buy it', text: 'When you can afford 5 supplies and there is still a lot of meadow ahead. It is no help on cliffs and water.' },
     ],
   },
@@ -127,10 +127,9 @@ const LESSONS: Partial<Record<CardTypeId, { start: Lesson['start']; steps: Step[
       hand: ['veteran', 'porter', 'porter', 'wader'],
     }),
     steps: [
-      { title: 'A double barrier', text: 'This barrier takes 1 Climb twice, and both parts must break in one turn.', spot: 'barriers' },
-      { title: 'Play the Veteran', text: 'It has 2 points of one kind: Trek, Climb or Wade.', asks: [play('veteran')], spot: 'hand' },
-      { title: 'Choose Climb', text: 'Break the first part. That settles it: both points are now Climb.', asks: [{ type: 'breakBarrier', barrier: 0, part: 0 }], spot: 'map' },
-      { title: 'Break the second part', text: 'It also takes Climb, so the last point works.', asks: [{ type: 'breakBarrier', barrier: 0, part: 1 }], spot: 'map' },
+      { title: 'A double barrier', text: 'This barrier takes 1 Climb twice, both at the same time.', spot: 'barriers' },
+      { title: 'Break it with the Veteran', text: 'It has 2 points of one kind: Trek, Climb or Wade. Used as Climb, it pays for both. Click “Break barrier”.', asks: [breakWith('veteran')], spot: 'map' },
+      { title: 'Walk through', text: 'The Veteran is used up now, so a Porter takes you to the other side.', asks: [play('porter'), move(hexAt(3, 1))], spot: 'hand' },
       { title: 'When to buy it', text: 'Whenever you can: it fits almost any situation. But the icons mean “or”. For a barrier that takes 1 Trek and 1 Climb, the Veteran alone is not enough.' },
     ],
   },
@@ -234,10 +233,10 @@ const LESSONS: Partial<Record<CardTypeId, { start: Lesson['start']; steps: Step[
       deck: ['climber', 'wader', 'porter', 'porter', 'climber'],
     }),
     steps: [
-      { title: 'Two parts at once', text: 'The barrier takes 1 Climb and 1 Wade in the same turn. You hold only Porters.', spot: 'barriers' },
+      { title: 'Two parts at once', text: 'The barrier takes 1 Climb and 1 Wade at the same time. You hold only Porters.', spot: 'barriers' },
       { title: 'Play the Star Chart', text: 'It draws 3 cards. Click “Draw 3”.', asks: [play('starChart')], spot: 'hand' },
-      { title: 'Break the first part', text: 'You drew a Climber. Play it and break the Climb part.', asks: [play('climber'), { type: 'breakBarrier', barrier: 0, part: 0 }], spot: 'hand' },
-      { title: 'And the second', text: 'You drew a Wader too. Play it and break the Wade part.', asks: [play('wader'), { type: 'breakBarrier', barrier: 0, part: 1 }], spot: 'hand' },
+      { title: 'Break the barrier', text: 'You drew a Climber and a Wader. Together they open it. Click “Break barrier”.', asks: [breakWith('climber', 'wader')], spot: 'map' },
+      { title: 'Walk through', text: 'You still have your Porters. Play one and go on, all in the same turn.', asks: [play('porter'), move(hexAt(2, 1))], spot: 'hand' },
       { title: 'When to buy it', text: 'It costs only 2, for one very big turn. After that it leaves the game, so save it for a barrier or the final sprint.' },
     ],
   },

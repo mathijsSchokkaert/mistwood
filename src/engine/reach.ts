@@ -1,11 +1,12 @@
 import { CARD_TYPES, TERRAIN_SKILL } from './cards'
-import { activeCard, barriersBetween } from './engine'
+import { barriersBetween } from './engine'
 import { neighbours } from './hex'
+import { activeCard } from './movement'
 import type { CardId, GameState, HexId } from './types'
 
 /**
- * Every hex the current player could get to with this one card, over tiles everyone can see. That
- * includes going through a barrier if the card can open it alone. Empty if it isn't a movement card.
+ * Every hex the current player could get to with this one card, over tiles everyone can see. It
+ * stops at closed barriers, because opening one uses up the card. Empty if it isn't a movement card.
  */
 export function reachWith(state: GameState, card: CardId): Set<HexId> {
   const reached = new Set<HexId>()
@@ -30,10 +31,8 @@ export function reachWith(state: GameState, card: CardId): Set<HexId> {
         const hex = state.hexes[to]
         if (!hex?.revealed || hex.terrain === 'fire' || TERRAIN_SKILL[hex.terrain] !== chosen) continue
         if (!hex.isGoal && state.players.some((p) => p.position === to)) continue
-        const barriers = barriersBetween(state, here, to).map((i) => state.barriers[i])
-        const parts = barriers.flatMap((barrier) => barrier.parts).filter((part) => !part.isBroken)
-        if (barriers.some((b) => !b.revealed) || parts.some(({ terrain }) => TERRAIN_SKILL[terrain] !== chosen)) continue
-        const after = left - (skill.ignoresCost ? 1 : hex.cost) - parts.length
+        if (barriersBetween(state, here, to).length > 0) continue
+        const after = left - (skill.ignoresCost ? 1 : hex.cost)
         if (after >= 0) visit(to, after)
       }
     }

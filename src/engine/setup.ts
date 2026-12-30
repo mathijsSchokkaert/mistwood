@@ -49,7 +49,7 @@ export function createGame(map: GameMap, playerNames: string[], seed: number): G
   }
 
   const barriers = map.barriers.map((terrains) => ({
-    parts: terrains.map((terrain) => ({ terrain, isBroken: false })),
+    parts: terrains,
     revealed: false,
     clearedBy: null,
   }))

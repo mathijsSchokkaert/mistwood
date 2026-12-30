@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { planBarrier } from './barrierPlan'
-import { activeCard, applyAction, legalActions, whyIllegal } from './engine'
+import { waysToOpen } from './barrierPlan'
+import { applyAction, legalActions, pointsLostBy, whyIllegal } from './engine'
 import { distance, neighbours } from './hex'
 import { parseMap } from './maps'
+import { activeCard } from './movement'
 import { createGame } from './setup'
 import { TEST_MAP } from './testMap'
 import type { Action, CardTypeId, GameState, HexId, Skill, Terrain, TurnState } from './types'
@@ -68,6 +69,33 @@ test('hex distance agrees with neighbours', () => {
   expect(distance('0,0', '2,2')).toBe(4)
 })
 
+describe('points lost by playing another card', () => {
+  const play = (card: string, use: 'skill' | 'supplies' | 'discard' = 'skill'): Action => ({ type: 'playCard', card, use })
+  const lost = (state: GameState, action: Action) => pointsLostBy(state, action).map(({ card, left }) => [card, left])
+  const unused = run(withHand('pathfinder', 'porter', 'mapmaker', 'climber'), play('h0'))
+  const partlyUsed = run(unused, { type: 'move', to: '1,0' })
+
+  test('only a partly used card loses points, and only to another movement card', () => {
+    expect(lost(partlyUsed, play('h1'))).toEqual([['h0', 2]])
+    expect(lost(unused, play('h1'))).toEqual([])
+    for (const action of [play('h1', 'supplies'), play('h1', 'discard'), play('h2')]) expect(lost(partlyUsed, action)).toEqual([])
+  })
+
+  test('points that were already given up are not counted again', () => {
+    expect(lost(run(partlyUsed, play('h1')), play('h3'))).toEqual([])
+  })
+
+  test('a token only pauses the card, but the next card ends both', () => {
+    const cards = { ...partlyUsed.cards, 'raft-1': 'raft' as const }
+    const withToken = { ...partlyUsed, cards, players: partlyUsed.players.map((p, i) => (i === 0 ? { ...p, tokens: ['raft-1'] } : p)) }
+    expect(lost(withToken, play('raft-1'))).toEqual([])
+    const played = applyAction(withToken, play('raft-1'))
+    expect(lost(played, play('h1'))).toEqual([['h0', 2]])
+    const usedToken = { ...played, turn: { ...played.turn, played: played.turn.played.map((p) => (p.card === 'raft-1' ? { ...p, left: 1, skill: 'wade' as const } : p)) } }
+    expect(lost(usedToken, play('h1'))).toEqual([['h0', 2], ['raft-1', 1]])
+  })
+})
+
 describe('playing cards', () => {
   test('gives skill or supplies, never both, and only once', () => {
     const start = withHand('quartermaster', 'mountaineer')
@@ -101,7 +129,7 @@ describe('taking cards back', () => {
 
     const beside = structuredClone(withHand('pathfinder'))
     beside.players[0].position = '2,0'
-    expect(whyIllegal(run(beside, play('h0', 'skill'), { type: 'breakBarrier', barrier: 0, part: 0 }), back)).toMatch('already used')
+    expect(whyIllegal(run(beside, play('h0', 'skill'), { type: 'breakBarrier', barrier: 0, cards: ['h0'] }), back)).toMatch('already used')
 
     const bought = run(withHand('quartermaster', 'porter'), play('h0', 'supplies'), play('h1', 'supplies'), { type: 'buy', cardType: 'ferryman' })
     expect(whyIllegal(bought, back)).toMatch('already used')
@@ -184,74 +212,88 @@ describe('barriers', () => {
     return withPoints('trek', 3, state)
   }
 
-  const breakPart = (barrier: number, part = 0): Action => ({ type: 'breakBarrier', barrier, part })
+  const open = (...cards: string[]): Action => ({ type: 'breakBarrier', barrier: 0, cards })
+  const play = (card: string): Action => ({ type: 'playCard', card, use: 'skill' })
+  const withParts = (state: GameState, ...parts: Terrain[]) => {
+    const copy = structuredClone(state)
+    copy.players[0].position = '2,0'
+    copy.barriers[0].parts = parts
+    return copy
+  }
+  /** The kinds of cards in each way to open the first barrier. */
+  const ways = (state: GameState) => waysToOpen(state, 0).map(({ cards }) => cards.map((card) => state.cards[card]))
 
   test('block the way until broken, then open for everyone', () => {
     const start = beside()
     expect(whyIllegal(start, { type: 'move', to: '3,0' })).toMatch('barrier is in the way')
-    const state = run(start, breakPart(0))
+    const state = run(start, open('active'))
     expect(state.barriers[0].clearedBy).toBe('p1')
-    expect(activeCard(state)?.left).toBe(2)
-    expect(whyIllegal(state, { type: 'move', to: '3,0' })).toBeNull()
-    expect(whyIllegal(state, breakPart(0))).toMatch('already broken')
+    expect(whyIllegal(state, { type: 'move', to: '3,0' })).toMatch('card with 1 trek')
+    expect(whyIllegal(state, open('active'))).toMatch('already open')
   })
 
-  test('need you beside them with a card of the right skill', () => {
-    expect(whyIllegal(beside(), breakPart(1))).toMatch('next to')
-    expect(whyIllegal(withPoints('wade', 3, beside()), breakPart(0))).toMatch('card with trek')
-    expect(whyIllegal(beside(), breakPart(9))).toMatch('no such')
-    expect(whyIllegal(beside(), breakPart(0, 5))).toMatch('no such')
+  test('need you beside them with exactly the cards they take', () => {
+    expect(whyIllegal(beside(), { type: 'breakBarrier', barrier: 1, cards: ['active'] })).toMatch('next to')
+    expect(whyIllegal(beside(), { type: 'breakBarrier', barrier: 9, cards: ['active'] })).toMatch('no such')
+    const start = withParts(withHand('porter', 'climber', 'porter', 'lanternBearer'), 'meadow', 'cliff')
+    expect(whyIllegal(start, open('h0', 'h1'))).toBeNull()
+    for (const cards of [[], ['h0'], ['h0', 'h2'], ['h0', 'h0'], ['h0', 'h1', 'h2'], ['h0', 'h1', 'h3'], ['h0', 'nothing']]) {
+      expect(whyIllegal(start, open(...cards)), cards.join()).toMatch('do not open')
+    }
   })
 
-  const withParts = (state: GameState, ...terrains: Terrain[]) => {
-    const copy = structuredClone(state)
-    copy.players[0].position = '2,0'
-    copy.barriers[0].parts = terrains.map((terrain) => ({ terrain, isBroken: false }))
-    return copy
-  }
-  const play = (card: string): Action => ({ type: 'playCard', card, use: 'skill' })
-
-  test('with several parts can be opened with several cards', () => {
-    const start = withParts(withHand('porter', 'climber'), 'meadow', 'cliff')
-    const half = run(start, play('h0'), breakPart(0, 0))
-    expect(whyIllegal(half, { type: 'move', to: '3,0' })).toMatch('barrier')
-    expect(run(half, play('h1'), breakPart(0, 1)).barriers[0].clearedBy).toBe('p1')
-  })
-
-  test('close again if they are not opened in one turn, and the cards are spent', () => {
-    const start = withParts(withHand('porter', 'climber'), 'meadow', 'marsh')
-    const after = run(start, play('h0'), breakPart(0, 0), { type: 'endTurn' })
-    expect(after.barriers[0]).toMatchObject({ parts: [{ isBroken: false }, { isBroken: false }], clearedBy: null })
+  test('use up the cards, whatever they have left', () => {
+    const start = withParts(withHand('pathfinder', 'balloon', 'porter'), 'meadow', 'cliff')
+    const state = run(start, open('h0', 'h1'))
+    expect(state.players[0].hand).toEqual(['h2'])
+    expect(activeCard(state)).toBeNull()
+    expect(whyIllegal(state, { type: 'takeBack', card: 'h0' })).toMatch('already used')
+    const after = run(state, { type: 'endTurn' })
     expect(after.players[0].discard).toEqual(['h0'])
+    expect(after.removed).toEqual(['h1']) // a Balloon can be used once
   })
 
-  test('the plan to open one uses the weakest cards that will do, or says it is impossible', () => {
-    const hand = withHand('pathfinder', 'porter', 'guide', 'wader')
-    expect(planBarrier(withParts(hand, 'marsh', 'meadow'), 0)?.map((step) => step.card).toSorted()).toEqual(['h1', 'h3'])
-    // The strongest card goes last, so what it has left can still move.
-    expect(planBarrier(withParts(hand, 'meadow', 'meadow', 'cliff'), 0)?.map((step) => step.card)).toEqual(['h2', 'h0', 'h0'])
-    expect(planBarrier(withParts(hand, 'cliff', 'cliff'), 0)).toBeNull()
-    // The card in use goes first, with the points it has left.
-    expect(planBarrier(run(withParts(hand, 'meadow', 'meadow', 'meadow'), play('h0'), breakPart(0, 0)), 0)?.map((step) => step.card)).toEqual(['h0', 'h0'])
+  test('take the last points of the card in use, or leave it to walk on', () => {
+    const start = structuredClone(withHand('trailmaster', 'porter'))
+    start.players[0].position = '1,1'
+    const near = run(start, play('h0'), { type: 'move', to: '2,1' })
+    expect(waysToOpen(near, 0)).toEqual([{ cards: ['h1'], lost: 0 }, { cards: ['h0'], lost: 2 }])
+    expect(activeCard(run(near, open('h0')))?.left).toBe(0)
+    const walking = run(near, open('h1'))
+    expect(activeCard(walking)).toMatchObject({ card: 'h0', left: 3 })
+    expect(run(walking, { type: 'move', to: '3,0' }).players[0].position).toBe('3,0')
   })
 
-  test('one strong card can break several parts of the same kind', () => {
-    const done = run(withParts(withHand('pathfinder'), 'meadow', 'meadow'), play('h0'), breakPart(0, 0), breakPart(0, 1))
-    expect(done.barriers[0].clearedBy).toBe('p1')
-    expect(activeCard(done)?.left).toBe(1)
+  test('cannot use points that were already given up, but can use a card that was only played', () => {
+    const start = structuredClone(withHand('pathfinder', 'climber', 'porter'))
+    start.players[0].position = '1,1'
+    const near = run(start, play('h0'), { type: 'move', to: '2,1' }, play('h1'))
+    expect(ways(near)).toEqual([['porter']])
+    expect(ways(run(withParts(withHand('porter', 'climber'), 'meadow'), play('h0'), play('h1')))).toEqual([['porter']])
+  })
+
+  test('list every different way to open them, the least wasteful first', () => {
+    const hand = withHand('pathfinder', 'porter', 'guide', 'wader', 'porter')
+    expect(ways(withParts(hand, 'marsh', 'meadow'))[0].toSorted()).toEqual(['porter', 'wader'])
+    // Two Porters are the same choice, and nothing is added that isn't needed.
+    expect(ways(withParts(hand, 'meadow'))).toEqual([['porter'], ['guide'], ['pathfinder']])
+    expect(ways(withParts(hand, 'meadow', 'meadow'))).toEqual([['porter', 'porter'], ['porter', 'guide'], ['pathfinder']])
+    expect(ways(withParts(hand, 'cliff', 'cliff'))).toEqual([])
+  })
+
+  test('take tokens too', () => {
+    const start = withParts(withHand('porter'), 'meadow', 'cliff')
+    start.cards['rope-1'] = 'rope'
+    start.players[0].tokens = ['rope-1']
+    const state = run(start, open('h0', 'rope-1'))
+    expect(state.players[0].tokens).toEqual([])
+    expect(run(state, { type: 'endTurn' }).removed).toEqual(['rope-1'])
   })
 
   test('a Veteran picks one skill, so alone it cannot break parts of two kinds', () => {
-    const start = withParts(withHand('veteran', 'climber'), 'meadow', 'cliff')
-    const half = run(start, play('h0'), breakPart(0, 0))
-    expect(activeCard(half)).toMatchObject({ skills: ['trek'], left: 1 })
-    expect(whyIllegal(half, breakPart(0, 1))).toMatch('card with climb')
-    expect(run(half, play('h1'), breakPart(0, 1)).barriers[0].clearedBy).toBe('p1')
-    expect(planBarrier(withParts(withHand('veteran'), 'meadow', 'cliff'), 0)).toBeNull()
-    expect(planBarrier(withParts(withHand('veteran'), 'cliff', 'cliff'), 0)).toHaveLength(2)
-    // Never switching back and forth, because playing a card ends the one before it.
-    const steps = planBarrier(withParts(withHand('veteran', 'veteran'), 'meadow', 'cliff', 'meadow'), 0)!.map((step) => step.card)
-    expect(steps).toEqual(steps.toSorted())
+    expect(ways(withParts(withHand('veteran'), 'meadow', 'cliff'))).toEqual([])
+    expect(ways(withParts(withHand('veteran'), 'cliff', 'cliff'))).toEqual([['veteran']])
+    expect(ways(withParts(withHand('veteran', 'climber'), 'meadow', 'cliff'))).toEqual([['veteran', 'climber']])
   })
 
   test('hide what they take until an explorer stands beside them', () => {
@@ -275,7 +317,7 @@ describe('winning', () => {
   function ending(positions: HexId[], owners: string[], currentPlayer = 2): GameState {
     const state = createGame(TEST_MAP, ['Ada', 'Ben', 'Cas'], 1)
     positions.forEach((position, i) => (state.players[i].position = position))
-    state.barriers.push({ parts: [{ terrain: 'cliff', isBroken: false }], revealed: false, clearedBy: null })
+    state.barriers.push({ parts: ['cliff'], revealed: false, clearedBy: null })
     owners.forEach((owner, i) => (state.barriers[i].clearedBy = owner))
     return { ...state, currentPlayer }
   }

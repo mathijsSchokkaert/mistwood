@@ -1,36 +1,25 @@
 import { CARD_TYPES, HAND_SIZE, TERRAIN_SKILL } from './cards'
+import { canOpenWith, waysToOpen } from './barrierPlan'
 import { tokenPrice } from './discoveries'
 import { distance, neighbours } from './hex'
+import { activeCard, movementInUse, movementOf } from './movement'
 import { shuffle } from './random'
 import { emptyTurn } from './setup'
-import type { Action, CardId, CardTypeId, GameState, HexId, PlayedCard, Player, PlayerId, Skill, Terrain, TurnState } from './types'
-
-/** A hex or part of a barrier: something that costs movement. */
-type Obstacle = { terrain: Terrain; cost: number }
-
-/** What a played card moves with, or null if it was played for something else. */
-function movementOf(state: GameState, { card, use }: PlayedCard) {
-  const { skill } = CARD_TYPES[state.cards[card]]
-  return use === 'skill' && skill?.kind === 'move' ? skill : null
-}
+import type { Action, CardId, CardTypeId, GameState, HexId, PlayedCard, Player, PlayerId, Terrain, TurnState } from './types'
 
 /**
- * The card the player is moving with: the latest one played for movement. Playing another ends
- * it, so what it had left is lost; taking that other card back makes this one active again.
- * Tokens are extras: once one is used up, the card before it carries on.
+ * The partly used cards and tokens that would lose their last points if this action is done. Only
+ * another movement card does that: a token lets them carry on afterwards, and a card that was
+ * played but not used at all goes back to the hand.
  */
-export function activeCard(state: GameState): (PlayedCard & { skills: Skill[]; ignoresCost: boolean }) | null {
-  const played = state.turn.played.findLast(
-    (p) => movementOf(state, p) !== null && (p.left > 0 || !CARD_TYPES[state.cards[p.card]].isToken),
-  )
-  if (!played) return null
-  const { skills, ignoresCost = false } = movementOf(state, played)!
-  // The icons on a card mean "or": once it has been used for one skill, the rest is that skill too.
-  return { ...played, skills: played.skill ? [played.skill] : skills, ignoresCost }
+export function pointsLostBy(state: GameState, action: Action): PlayedCard[] {
+  if (action.type !== 'playCard' || CARD_TYPES[state.cards[action.card]].isToken) return []
+  if (movementOf(state, { card: action.card, use: action.use }) === null) return []
+  return movementInUse(state).filter((played) => !isUnused(state, played))
 }
 
 /** One card has to pay the whole cost, with the skill the terrain asks for. */
-function whyUnaffordable(state: GameState, { terrain, cost }: Obstacle): string | null {
+function whyUnaffordable(state: GameState, terrain: Terrain, cost: number): string | null {
   const active = activeCard(state)
   const skill = TERRAIN_SKILL[terrain]
   if (active?.skills.includes(skill) && active.left >= (active.ignoresCost ? 1 : cost)) return null
@@ -54,6 +43,12 @@ export function barriersBetween(state: GameState, a: HexId, b: HexId): number[] 
     if (state.barriers[i].clearedBy === null) standing.push(i)
   }
   return standing
+}
+
+/** Closed barriers that the current player stands next to. */
+export function barriersBeside(state: GameState): number[] {
+  const { position } = state.players[state.currentPlayer]
+  return [...new Set(neighbours(position).flatMap((id) => (Object.hasOwn(state.hexes, id) ? barriersBetween(state, position, id) : [])))]
 }
 
 /** Cards discarded this turn that have not paid for anything yet. */
@@ -94,6 +89,7 @@ export function whyIllegal(state: GameState, action: Action): string | null {
       const { skill, supplies } = CARD_TYPES[state.cards[action.card]]
       // Undoing a move would let players peek under the mist for free, so a used card is final.
       const isUsed = 'You already used this card'
+      if (played.use === 'barrier') return isUsed
       if (played.use === 'discard') return played.left > 0 ? null : isUsed
       if (played.use === 'remove') return null
       if (played.use === 'supplies') return played.left === supplies ? null : isUsed
@@ -112,20 +108,16 @@ export function whyIllegal(state: GameState, action: Action): string | null {
       if (hex.terrain === 'fire') return 'Nobody can enter the fire'
       // There is room for everyone at the goal, so nobody can be shut out in the last round.
       if (!hex.isGoal && state.players.some((p) => p.position === action.to)) return 'Another explorer is there'
-      if (barriersBetween(state, player.position, action.to).length > 0) return 'A barrier is in the way: break all its parts in one turn'
-      return whyUnaffordable(state, { terrain: hex.terrain, cost: hex.cost })
+      if (barriersBetween(state, player.position, action.to).length > 0) return 'A barrier is in the way: break it first'
+      return whyUnaffordable(state, hex.terrain, hex.cost)
     }
 
     case 'breakBarrier': {
-      const part = state.barriers[action.barrier]?.parts[action.part]
-      if (!part) return 'There is no such barrier'
-      if (part.isBroken) return 'That part is already broken'
-      const isBesideIt = neighbours(player.position).some(
-        (id) => Object.hasOwn(state.hexes, id) && barriersBetween(state, player.position, id).includes(action.barrier),
-      )
-      if (!isBesideIt) return 'You must stand next to the barrier'
-      const skill = TERRAIN_SKILL[part.terrain]
-      return whyUnaffordable(state, { terrain: part.terrain, cost: 1 }) && `Play a card with ${skill} to break this part`
+      const barrier = state.barriers[action.barrier]
+      if (!barrier) return 'There is no such barrier'
+      if (barrier.clearedBy !== null) return 'That barrier is already open'
+      if (!barriersBeside(state).includes(action.barrier)) return 'You must stand next to the barrier'
+      return canOpenWith(state, action.barrier, action.cards) ? null : 'These cards do not open the barrier'
     }
 
     case 'claim': {
@@ -168,7 +160,7 @@ export function legalActions(state: GameState): Action[] {
     ]),
     ...player.tokens.map((card): Action => ({ type: 'playCard', card, use: CARD_TYPES[state.cards[card]].singleUse! })),
     ...neighbours(player.position).map((to): Action => ({ type: 'move', to })),
-    ...state.barriers.flatMap(({ parts }, barrier) => parts.map((_, part): Action => ({ type: 'breakBarrier', barrier, part }))),
+    ...barriersBeside(state).flatMap((barrier) => waysToOpen(state, barrier).map(({ cards }): Action => ({ type: 'breakBarrier', barrier, cards }))),
     ...(Object.keys({ ...state.market, ...state.reserve }) as CardTypeId[]).flatMap((cardType): Action[] => [
       { type: 'buy', cardType },
       { type: 'takeCard', cardType },
@@ -235,11 +227,15 @@ export function applyAction(state: GameState, action: Action): GameState {
     }
 
     case 'breakBarrier': {
-      const barrier = next.barriers[action.barrier]
-      const part = barrier.parts[action.part]
-      payMovement(next, part.terrain, 1)
-      part.isBroken = true
-      if (barrier.parts.every((part) => part.isBroken)) barrier.clearedBy = player.id
+      // Whatever these cards have left is lost, but a card that isn't among them can still move on.
+      for (const card of action.cards) {
+        const played = turn.played.find((p) => p.card === card)
+        if (played) played.left = 0
+        else turn.played.push({ card, use: 'barrier', left: 0 })
+      }
+      player.hand = player.hand.filter((id) => !action.cards.includes(id))
+      player.tokens = player.tokens.filter((id) => !action.cards.includes(id))
+      next.barriers[action.barrier].clearedBy = player.id
       break
     }
 
@@ -273,12 +269,8 @@ export function applyAction(state: GameState, action: Action): GameState {
         if (isUnused(next, { card, use })) takeBack(next, player, card)
       }
       for (const { card, use } of turn.played) {
-        const isUsedUp = use === 'remove' || CARD_TYPES[next.cards[card]].singleUse === use
+        const isUsedUp = use === 'remove' || CARD_TYPES[next.cards[card]].singleUse === (use === 'barrier' ? 'skill' : use)
         ;(isUsedUp ? next.removed : player.discard).push(card)
-      }
-      // A barrier that isn't open by now closes again.
-      for (const { parts, clearedBy } of next.barriers) {
-        if (clearedBy === null) for (const part of parts) part.isBroken = false
       }
       drawCards(next, player, HAND_SIZE - player.hand.length)
       next.turn = emptyTurn()
@@ -311,7 +303,7 @@ function copyState(state: GameState): GameState {
   return {
     ...state,
     hexes: { ...state.hexes },
-    barriers: state.barriers.map((barrier) => ({ ...barrier, parts: barrier.parts.map((part) => ({ ...part })) })),
+    barriers: state.barriers.map((barrier) => ({ ...barrier })),
     visited: [...state.visited],
     players: state.players.map((p) => ({ ...p, deck: [...p.deck], hand: [...p.hand], discard: [...p.discard], tokens: [...p.tokens] })),
     turn: { ...state.turn, played: state.turn.played.map((p) => ({ ...p })) },

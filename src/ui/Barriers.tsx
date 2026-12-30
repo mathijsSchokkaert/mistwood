@@ -1,8 +1,10 @@
-import { planBarrier } from '../engine/barrierPlan'
-import { barriersBetween, whyIllegal } from '../engine/engine'
-import { neighbours } from '../engine/hex'
+import { useState } from 'react'
+import { waysToOpen, type Way } from '../engine/barrierPlan'
+import { CARD_TYPES } from '../engine/cards'
+import { barriersBeside } from '../engine/engine'
 import type { Action, GameState } from '../engine/types'
-import { ActionButton } from './ActionButton'
+import { Dialog } from './Dialog'
+import { useWhyNot } from './rules'
 import { TerrainIcon } from './TerrainIcon'
 import { PLAYER_COLOURS, TERRAIN_NEEDS } from './theme'
 
@@ -12,7 +14,7 @@ interface Props {
   onAction: (action: Action) => void
 }
 
-/** The barriers in the order they come on the way: what is left to break, or who opened them. */
+/** The barriers in the order they come on the way: what they take, or who opened them. */
 export function Barriers({ state }: { state: GameState }) {
   return (
     <section>
@@ -36,17 +38,14 @@ export function Barriers({ state }: { state: GameState }) {
               </span>
             )
           }
-          const left = barrier.parts.filter((part) => !part.isBroken)
           return (
-            <span className="gate" key={i} title={`Still needs ${left.map(({ terrain }) => TERRAIN_NEEDS[terrain]).join(', ')}`}>
+            <span className="gate" key={i} title={`Takes ${barrier.parts.map((terrain) => TERRAIN_NEEDS[terrain]).join(', ')}`}>
               <span>
-                {left.map(({ terrain }, n) => (
+                {barrier.parts.map((terrain, n) => (
                   <TerrainIcon key={n} terrain={terrain} />
                 ))}
               </span>
-              <small>
-                {left.length} of {barrier.parts.length} left
-              </small>
+              <small>Closed</small>
             </span>
           )
         })}
@@ -55,44 +54,79 @@ export function Barriers({ state }: { state: GameState }) {
   )
 }
 
-/** Shown over the map when the explorer stands beside a closed barrier, with a button for each part. */
-export function BarrierPanel({ state, canPlay, onAction }: Props) {
-  const { position } = state.players[state.currentPlayer]
-  const beside = new Set(neighbours(position).flatMap((id) => (Object.hasOwn(state.hexes, id) ? barriersBetween(state, position, id) : [])))
-  return [...beside].map((index) => {
-    const { parts } = state.barriers[index]
-    const canBreak = parts.some((_, part) => whyIllegal(state, { type: 'breakBarrier', barrier: index, part }) === null)
-    const canOpen = planBarrier(state, index) !== null
-    const isStarted = parts.some((part) => part.isBroken)
-    return (
-      <div className="prompt barrier-prompt" key={index}>
-        <p>
-          <strong>{parts.length === 1 ? 'A barrier blocks the way' : 'Break every part in one turn'}</strong>
-          <small>
-            {!canOpen
-              ? isStarted
-                ? 'Your cards are not enough for the rest. It closes again when your turn ends.'
-                : 'Your cards are not enough yet. Keep the ones that match for your next turn.'
-              : canBreak
-                ? 'Your cards are enough. Click Break.'
-                : 'Your cards are enough. Play one that matches a part.'}
-          </small>
-        </p>
-        <div className="parts">
-          {parts.map(({ terrain, isBroken }, part) => (
-            <span className={isBroken ? 'part broken' : 'part'} key={part}>
-              <span>
-                <TerrainIcon terrain={terrain} /> 1 {TERRAIN_NEEDS[terrain]}
-              </span>
-              {isBroken ? (
-                <small>Broken</small>
-              ) : (
-                <ActionButton state={state} action={{ type: 'breakBarrier', barrier: index, part }} label="Break" canPlay={canPlay} onAction={onAction} />
-              )}
-            </span>
-          ))}
-        </div>
+/** Shown over the map while the explorer stands beside a closed barrier. */
+export function BarrierPanel(props: Props) {
+  return barriersBeside(props.state).map((barrier) => <BarrierPrompt key={barrier} {...props} barrier={barrier} />)
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** What a barrier takes, with a button to break it once the player has the cards. */
+function BarrierPrompt({ state, canPlay, onAction, barrier }: Props & { barrier: number }) {
+  const whyNot = useWhyNot()
+  const [isChoosing, setIsChoosing] = useState(false)
+  const ways = waysToOpen(state, barrier)
+  const actionFor = ({ cards }: Way): Action => ({ type: 'breakBarrier', barrier, cards })
+  const isOff = (way: Way) => !canPlay || whyNot(state, actionFor(way)) !== null
+
+  /** For example "Pathfinder (2 left) + Wader". */
+  const describeCards = ({ cards }: Way) =>
+    cards
+      .map((card) => {
+        const { name } = CARD_TYPES[state.cards[card]]
+        const played = state.turn.played.find((p) => p.card === card)
+        return played ? `${name} (${played.left} left)` : name
+      })
+      .join(' + ')
+  const describeLoss = ({ lost }: Way) => (lost > 0 ? `${plural(lost, 'leftover point')} lost` : 'Nothing lost')
+
+  return (
+    <div className="prompt barrier-prompt">
+      <p>
+        <strong>A barrier blocks the way</strong>
+        <small>
+          {ways.length === 0
+            ? 'You don’t have the cards yet. Keep the ones that match for your next turn.'
+            : ways.length === 1
+              ? `Takes your ${describeCards(ways[0])}.${ways[0].lost > 0 ? ` ${describeLoss(ways[0])}.` : ''}`
+              : 'You can choose which cards to use.'}
+        </small>
+      </p>
+      <div className="parts">
+        {state.barriers[barrier].parts.map((terrain, i) => (
+          <span className="part" key={i}>
+            <TerrainIcon terrain={terrain} /> 1 {TERRAIN_NEEDS[terrain]}
+          </span>
+        ))}
       </div>
-    )
-  })
+      {ways.length > 0 && (
+        <button className="primary" disabled={ways.every(isOff)} onClick={() => (ways.length === 1 ? onAction(actionFor(ways[0])) : setIsChoosing(true))}>
+          Break barrier
+        </button>
+      )}
+      {isChoosing && (
+        <Dialog title="Which cards do you want to use?" onClose={() => setIsChoosing(false)}>
+          <p>They are used up, so you can’t move with them afterwards.</p>
+          <div className="ways">
+            {ways.map((way) => (
+              <button
+                key={way.cards.join()}
+                disabled={isOff(way)}
+                onClick={() => {
+                  setIsChoosing(false)
+                  onAction(actionFor(way))
+                }}
+              >
+                {describeCards(way)}
+                <small>{describeLoss(way)}</small>
+              </button>
+            ))}
+          </div>
+          <div className="dialog-buttons">
+            <button onClick={() => setIsChoosing(false)}>Not now</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  )
 }

@@ -1,10 +1,11 @@
 import type { CSSProperties } from 'react'
 import { CARD_TYPES, HAND_SIZE } from '../engine/cards'
-import { activeCard, isUnused, whyIllegal } from '../engine/engine'
+import { isUnused, whyIllegal } from '../engine/engine'
 import type { Action, CardId, CardTypeId, CardUse, GameState, PlayedCard } from '../engine/types'
 import { ActionButton } from './ActionButton'
 import { CardArt } from './CardArt'
 import { CardUseLabel } from './CardUseLabel'
+import { playedStatus } from './playedStatus'
 import { previewOn } from './previewOn'
 import { useWhyNot } from './rules'
 import { CARD_COLOURS } from './theme'
@@ -24,7 +25,6 @@ interface Props {
 export function Hand({ state, canPlay, onAction, onPreview }: Props) {
   const whyNot = useWhyNot()
   const player = state.players[state.currentPlayer]
-  const active = activeCard(state)
   const byType = (a: CardId, b: CardId) =>
     CARD_ORDER.indexOf(state.cards[a]) - CARD_ORDER.indexOf(state.cards[b]) || a.localeCompare(b)
   // Played cards stay visible until the turn ends. Sorting by type keeps every card in its place.
@@ -45,7 +45,6 @@ export function Hand({ state, canPlay, onAction, onPreview }: Props) {
             state={state}
             id={id}
             played={state.turn.played.find(({ card }) => card === id) ?? null}
-            isActive={active?.card === id}
             canPlay={canPlay}
             onAction={onAction}
             onPreview={onPreview}
@@ -107,8 +106,8 @@ export function ComputerHand({ state }: { state: GameState }) {
   return (
     <section className="hand" aria-label={`${player.name}'s cards`}>
       <div className="cards">
-        {state.turn.played.map(({ card, use }) => (
-          <article key={card} className="card shown" style={cardColour(state.cards[card])}>
+        {state.turn.played.map((played) => ({ ...played, status: playedStatus(state, played) })).map(({ card, use, status }) => (
+          <article key={card} className={`card shown ${status}`} style={cardColour(state.cards[card])}>
             <CardTitle type={state.cards[card]} />
             <p className="chosen">
               <CardUseLabel type={state.cards[card]} use={use} />
@@ -127,12 +126,10 @@ interface HandCardProps extends Props {
   id: CardId
   /** Null if the card is still available. */
   played: PlayedCard | null
-  /** Whether this is the card the player is moving with. */
-  isActive: boolean
 }
 
 /** A card with a button per use. Once played, it is raised and shows the chosen use and Cancel. */
-function HandCard({ state, id, played, isActive, canPlay, onAction, onPreview }: HandCardProps) {
+function HandCard({ state, id, played, canPlay, onAction, onPreview }: HandCardProps) {
   const whyNot = useWhyNot()
   const preview = previewOn(id, onPreview)
   const type = state.cards[id]
@@ -176,17 +173,18 @@ function HandCard({ state, id, played, isActive, canPlay, onAction, onPreview }:
   const takeBack: Action = { type: 'takeBack', card: id }
   const isMovement = played.use === 'skill' && skill?.kind === 'move'
   const isFinal = whyIllegal(state, takeBack) !== null
+  const status = playedStatus(state, played)
   return (
-    <article className="card played" style={cardColour(type)} {...preview}>
+    <article className={`card played ${status}`} style={cardColour(type)} {...preview}>
       <CardTitle type={type} />
       <p className="chosen">
         <CardUseLabel type={type} use={played.use} />
-        {isMovement && played.left > 0 && `, ${played.left} ${isActive ? 'left' : 'lost'}`}
+        {isMovement && played.left > 0 && `, ${played.left} ${status === 'selected' ? 'left' : 'lost'}`}
       </p>
       <ActionButton
         state={state}
         action={takeBack}
-        label={!isFinal ? 'Cancel' : played.use === singleUse ? 'Used up' : 'Used'}
+        label={!isFinal ? 'Cancel' : status === 'selected' ? 'In use' : (played.use === 'barrier' ? 'skill' : played.use) === singleUse ? 'Used up' : 'Used'}
         canPlay={canPlay}
         onAction={onAction}
       />

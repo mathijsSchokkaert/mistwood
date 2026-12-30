@@ -29,7 +29,7 @@
   gap: 0.6rem;
 }
 
-.setup input:not([type='checkbox']) {
+.setup input:not([type='checkbox'], [type='radio']) {
   flex: 1;
   min-width: 0;
 }
@@ -60,6 +60,16 @@
 .seed-label {
   margin-left: auto;
   color: var(--muted);
+}
+
+.setup input:is([type='checkbox'], [type='radio']) {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--lantern);
+}
+
+.setup .choice {
+  gap: 0.35rem;
 }
 
 .setup .seed {
@@ -354,6 +364,46 @@
   background: var(--panel);
 }
 
+dialog {
+  max-width: min(27rem, 92vw);
+  padding: 1.1rem 1.2rem;
+  border: 2px solid var(--lantern);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--panel);
+}
+
+dialog::backdrop {
+  background: rgb(10 18 15 / 0.65);
+}
+
+dialog h2 {
+  font: 600 1.2rem/1.2 Georgia, serif;
+}
+
+dialog p {
+  margin-bottom: 0.4rem;
+}
+
+.ways {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 50vh;
+  padding: 3px; /* room for the outline of the button in focus */
+  overflow: auto;
+}
+
+.ways button {
+  text-align: left;
+}
+
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
 .barrier-prompt p {
   max-width: 19rem;
 }
@@ -372,21 +422,6 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   white-space: nowrap;
-}
-
-.part button {
-  padding: 0 0.6rem;
-}
-
-.part button:enabled {
-  background: var(--lantern);
-  color: #241a05;
-  font-weight: 600;
-}
-
-.part.broken {
-  opacity: 0.55;
-  text-decoration: line-through;
 }
 
 .token-art {
@@ -615,13 +650,6 @@
   fill: #2b1a10;
   stroke: #e0a860;
   stroke-width: 2;
-}
-
-.tick {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 3;
-  stroke-linecap: round;
 }
 
 .explorer {
@@ -855,7 +883,19 @@
 .card.played {
   transform: translateY(-0.7rem);
   background: #2b332f;
-  outline: 1px solid var(--line);
+}
+
+/* Three kinds of borders for played cards and tokens; the line style differs too, not just the colour. */
+:is(.card, .token).selected {
+  outline: 2px solid var(--lantern);
+}
+
+:is(.card, .token).spent {
+  outline: 2px solid #6d7f77;
+}
+
+:is(.card, .token).discarded {
+  outline: 2px dashed #f08a6c;
 }
 
 .card.played .card-title,
@@ -968,7 +1008,7 @@
   flex: 1;
   gap: 0.7rem;
   min-width: 0;
-  padding: 0.8rem 1px 1px;
+  padding: 0.8rem 2px 2px; /* room for the border of a played card */
   overflow-x: auto;
 }
 

@@ -78,17 +78,10 @@ export interface Hex {
   discovery?: Discovery
 }
 
-/** One thing to overcome in a barrier. It takes 1 point of the skill for this terrain. */
-export interface BarrierPart {
-  terrain: Terrain
-  /** Only for the rest of the turn, unless the whole barrier is opened. */
-  isBroken: boolean
-}
-
-/** Closes off the next section until all its parts are broken, which opens it for everyone. */
+/** Closes off the next section until someone opens it, which opens it for everyone. */
 export interface Barrier {
-  /** One to three. Several cards can break them, but all in the same turn. */
-  parts: BarrierPart[]
+  /** One to three. Each takes 1 point of the skill for this terrain, and all are paid at once. */
+  parts: Terrain[]
   /** False while the mist hides what it takes. An explorer beside it, or a lantern, reveals it. */
   revealed: boolean
   /** Whoever opened it keeps it; barriers break ties at the end. */
@@ -115,7 +108,8 @@ export type CardUse = 'skill' | 'supplies' | 'discard' | 'remove'
 
 export interface PlayedCard {
   card: CardId
-  use: CardUse
+  /** Cards given to open a barrier are used up at once, without being played first. */
+  use: CardUse | 'barrier'
   /**
    * Movement or supplies from this card that are still unspent. Only the latest movement card can
    * move. A discarded card has 1 left until it pays for a discovery.
@@ -164,7 +158,7 @@ export type Action =
   | { type: 'playCard'; card: CardId; use: CardUse }
   | { type: 'takeBack'; card: CardId }
   | { type: 'move'; to: HexId }
-  | { type: 'breakBarrier'; barrier: number; part: number }
+  | { type: 'breakBarrier'; barrier: number; cards: CardId[] }
   | { type: 'claim' }
   | { type: 'buy'; cardType: CardTypeId }
   | { type: 'takeCard'; cardType: CardTypeId }

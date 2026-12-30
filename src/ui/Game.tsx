@@ -1,14 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { activeCard } from '../engine/engine'
+import { pointsLostBy } from '../engine/engine'
 import type { GameRecord } from '../engine/history'
+import { activeCard } from '../engine/movement'
 import { reachWith } from '../engine/reach'
-import type { Action, CardId, GameState, HexId, Skill } from '../engine/types'
+import type { Action, CardId, GameState, HexId, PlayedCard, Skill } from '../engine/types'
 import type { Spot } from '../lessons/lesson'
 import { ActionButton } from './ActionButton'
 import { isFinalStretch, isNearFire } from './atmosphere'
 import { BarrierPanel, Barriers } from './Barriers'
 import { Board } from './Board'
 import { TokenArt } from './CardArt'
+import { ConfirmLoss } from './ConfirmLoss'
 import { EndScreen } from './EndScreen'
 import { ComputerHand, Hand } from './Hand'
 import { Market, type MarketTab } from './Market'
@@ -81,16 +83,22 @@ export function Game({ state, record, isComputerTurn, computerActions, lesson, o
   const hint =
     canPlay &&
     ((freeCards > 0 && 'Take any card from the market or reserve for free.') ||
-      (active !== null && active.skills.length > 1 && active.left > 1 && 'The first tile or barrier part you use this card on picks the skill for all its points.') ||
+      (active !== null && active.skills.length > 1 && active.left > 1 && 'The first tile you use this card on picks the skill for all its points.') ||
       (removals > 0 && `You may remove ${removals === 1 ? 'a card' : `up to ${removals} cards`} from your hand for good.`))
 
-  /** Performs a legal action, or explains why it isn't one. */
+  /** A card the player wants to use, although another one still has points left. */
+  const [pending, setPending] = useState<{ action: Extract<Action, { type: 'playCard' }>; losses: PlayedCard[] } | null>(null)
+
+  /** Performs a legal action, or explains why it isn't one. Asks first if it wastes points. */
   function attempt(action: Action) {
     if (!canPlay) return
     const problem = whyNot(state, action)
     setMessage(problem ?? '')
     setMessageStep(lesson?.step)
-    if (problem === null) onAction(action)
+    if (problem !== null) return
+    const losses = pointsLostBy(state, action)
+    if (action.type === 'playCard' && losses.length > 0) setPending({ action, losses })
+    else onAction(action)
   }
 
   return (
@@ -212,6 +220,19 @@ export function Game({ state, record, isComputerTurn, computerActions, lesson, o
         <ComputerHand state={state} />
       ) : (
         <Hand state={state} canPlay={canPlay} onAction={attempt} onPreview={setPreviewed} />
+      )}
+
+      {pending && (
+        <ConfirmLoss
+          state={state}
+          losses={pending.losses}
+          next={state.cards[pending.action.card]}
+          onConfirm={() => {
+            setPending(null)
+            onAction(pending.action)
+          }}
+          onCancel={() => setPending(null)}
+        />
       )}
     </main>
   )

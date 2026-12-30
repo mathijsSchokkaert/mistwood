@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { CARD_TYPES } from './cards'
-import { activeCard, applyAction, legalActions, whyIllegal } from './engine'
+import { applyAction, legalActions, whyIllegal } from './engine'
+import { activeCard } from './movement'
 import { createGame } from './setup'
 import { TEST_MAP } from './testMap'
 import type { Action, CardTypeId, CardUse, GameState } from './types'

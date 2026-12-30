@@ -25,14 +25,11 @@ function byPlaying(start: GameState): Set<HexId> {
   const seen = new Set<string>()
   const waiting = [applyAction(start, { type: 'playCard', card: 'x', use: 'skill' })]
   for (const state of waiting) {
-    const steps: Action[] = [
-      ...neighbours(state.players[0].position).map((to): Action => ({ type: 'move', to })),
-      ...state.barriers.flatMap(({ parts }, barrier) => parts.map((_, part): Action => ({ type: 'breakBarrier', barrier, part }))),
-    ]
+    const steps = neighbours(state.players[0].position).map((to): Action => ({ type: 'move', to }))
     for (const action of steps) {
       if (whyIllegal(state, action) !== null) continue
       const next = applyAction(state, action)
-      const key = JSON.stringify([next.players[0].position, next.turn.played, next.barriers])
+      const key = JSON.stringify([next.players[0].position, next.turn.played])
       if (seen.has(key)) continue
       seen.add(key)
       waiting.push(next)

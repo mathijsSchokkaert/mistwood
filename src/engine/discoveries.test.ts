@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { findPath, onlyOnes } from './easyRoute'
-import { activeCard, applyAction, whyIllegal } from './engine'
+import { applyAction, whyIllegal } from './engine'
+import { activeCard } from './movement'
 import { SECTIONS_PER_GAME } from './sections'
 import { createMap } from './seededGame'
 import { createGame } from './setup'

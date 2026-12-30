@@ -13,7 +13,7 @@ function scrambleSecrets(state: GameState): GameState {
     }
   }
   for (const barrier of copy.barriers) {
-    if (!barrier.revealed) barrier.parts = [{ terrain: 'cliff', isBroken: false }]
+    if (!barrier.revealed) barrier.parts = ['cliff']
   }
   copy.players.forEach((player, i) => {
     if (i === copy.currentPlayer) player.deck.reverse()

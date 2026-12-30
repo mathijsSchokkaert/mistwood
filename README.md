@@ -31,7 +31,7 @@ Open the address it prints.
 - **Moving:** Trek crosses meadows, Climb crosses cliffs and Wade crosses water. One card has to pay a tile's whole cost. Several icons on a card mean you choose one of them.
 - **Mist:** stepping next to a misty tile reveals it for everyone. Nobody can enter fire.
 - **Market:** buy up to one card per turn. There are 3 copies of each. When a pile sells out, the reserve opens.
-- **Barriers:** a barrier has 1 to 3 parts, hidden until someone stands beside it. Break all its parts in one turn and it stays open for everyone.
+- **Barriers:** a barrier has 1 to 3 parts, hidden until someone stands beside it. Give cards that match all parts to break it, and it stays open for everyone. Those cards are used up.
 - **Tokens:** some tiles hold a token. Stand there and discard cards to take it, then use it once.
 - **Winning:** when someone reaches the observatory, the round is finished. If several players arrive, the one who opened the most barriers wins.
 

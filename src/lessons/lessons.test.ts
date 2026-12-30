@@ -63,6 +63,6 @@ test('every card that can be bought has a lesson that uses it', () => {
   expect(LESSON_CARDS).toEqual(buyable)
   for (const type of buyable) {
     const asks = cardLesson(type).steps.flatMap((step) => step.asks ?? [])
-    expect(asks.some((ask) => ask.type === 'play' && ask.card === type), type).toBe(true)
+    expect(asks.some((ask) => (ask.type === 'play' && ask.card === type) || (ask.type === 'break' && ask.cards.includes(type))), type).toBe(true)
   }
 })

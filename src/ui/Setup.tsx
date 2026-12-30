@@ -11,16 +11,28 @@ interface Props {
   onContinue: (() => void) | null
 }
 
+const LEVELS: { level: Level; label: string }[] = [
+  { level: 'easy', label: 'Easy' },
+  { level: 'normal', label: 'Medium' },
+  { level: 'hard', label: 'Hard' },
+]
+
+interface Player {
+  name: string
+  isComputer: boolean
+}
+
+const COMPUTER: Player = { name: '', isComputer: true }
+
 const randomSeed = () => Math.random().toString(36).slice(2, 8)
 
 export function Setup({ onStart, onLearn, onExplore, onContinue }: Props) {
-  const [players, setPlayers] = useState<Seat[]>([
-    { name: '', level: null },
-    { name: '', level: null },
-  ])
+  const [players, setPlayers] = useState<Player[]>([{ name: '', isComputer: false }, COMPUTER])
+  /** The same for every computer. */
+  const [level, setLevel] = useState<Level>('normal')
   const [seed, setSeed] = useState('')
-  const defaultName = (i: number) => `${players[i].level !== null ? 'Computer' : 'Player'} ${i + 1}`
-  const change = (i: number, changes: Partial<Seat>) =>
+  const defaultName = (i: number) => `${players[i].isComputer ? 'Computer' : 'Player'} ${i + 1}`
+  const change = (i: number, changes: Partial<Player>) =>
     setPlayers(players.map((player, j) => (j === i ? { ...player, ...changes } : player)))
 
   return (
@@ -39,7 +51,8 @@ export function Setup({ onStart, onLearn, onExplore, onContinue }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          onStart(players.map((p, i) => ({ ...p, name: p.name.trim() || defaultName(i) })), seed.trim() || randomSeed())
+          const seats = players.map(({ name, isComputer }, i) => ({ name: name.trim() || defaultName(i), level: isComputer ? level : null }))
+          onStart(seats, seed.trim() || randomSeed())
         }}
       >
         {players.map((player, i) => (
@@ -52,26 +65,36 @@ export function Setup({ onStart, onLearn, onExplore, onContinue }: Props) {
               value={player.name}
               onChange={(event) => change(i, { name: event.target.value })}
             />
-            <select
-              aria-label={`Who plays as player ${i + 1}`}
-              value={player.level ?? 'person'}
-              onChange={(event) => change(i, { level: event.target.value === 'person' ? null : (event.target.value as Level) })}
-            >
-              <option value="person">Person</option>
-              <option value="easy">Computer, easy</option>
-              <option value="normal">Computer, normal</option>
-              <option value="hard">Computer, hard</option>
-            </select>
+            <label>
+              <input
+                type="checkbox"
+                aria-label={`Player ${i + 1} is a computer`}
+                checked={player.isComputer}
+                onChange={(event) => change(i, { isComputer: event.target.checked })}
+              />
+              Computer
+            </label>
           </div>
         ))}
         <div className="row">
-          <button type="button" disabled={players.length === 4} onClick={() => setPlayers([...players, { name: '', level: null }])}>
+          <button type="button" disabled={players.length === 4} onClick={() => setPlayers([...players, COMPUTER])}>
             Add player
           </button>
           <button type="button" disabled={players.length === 2} onClick={() => setPlayers(players.slice(0, -1))}>
             Remove player
           </button>
         </div>
+        {players.some(({ isComputer }) => isComputer) && (
+          <div className="row" role="radiogroup" aria-labelledby="level-label">
+            <span id="level-label">Computer level</span>
+            {LEVELS.map((option) => (
+              <label className="choice" key={option.level}>
+                <input type="radio" name="level" checked={level === option.level} onChange={() => setLevel(option.level)} />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        )}
         <label className="seed">
           Map seed
           <input

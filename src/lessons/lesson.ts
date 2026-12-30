@@ -1,11 +1,15 @@
+import { waysToOpen } from '../engine/barrierPlan'
 import { CARD_TYPES } from '../engine/cards'
-import { applyAction, whyIllegal } from '../engine/engine'
+import { applyAction, barriersBeside, whyIllegal } from '../engine/engine'
 import { parseMap } from '../engine/maps'
 import { createGame } from '../engine/setup'
 import type { Action, CardId, CardTypeId, CardUse, Discovery, GameState, HexId, Terrain, TokenId } from '../engine/types'
 
 /** Something a step asks for: an action, but with a kind of card, so that any Porter will do. */
-export type Ask = { type: 'play'; card: CardTypeId; use: CardUse } | Exclude<Action, { type: 'playCard' | 'takeBack' }>
+export type Ask =
+  | { type: 'play'; card: CardTypeId; use: CardUse }
+  | { type: 'break'; cards: CardTypeId[] }
+  | Exclude<Action, { type: 'playCard' | 'takeBack' | 'breakBarrier' }>
 
 /** The parts of the screen a step can point at. */
 export type Spot = 'hand' | 'map' | 'market' | 'barriers' | 'tokens' | 'end'
@@ -49,8 +53,12 @@ export const nextStep = (lesson: Lesson, { state, step }: Progress): Progress =>
 
 const allowed = (lesson: Lesson, { step, asks }: Progress) => (lesson.steps[step].isAnyOrder ? asks : asks.slice(0, 1))
 
+const sameKinds = (state: GameState, cards: CardId[], types: CardTypeId[]) =>
+  cards.map((card) => state.cards[card]).sort().join() === types.toSorted().join()
+
 function isAsked(state: GameState, ask: Ask, action: Action): boolean {
   if (ask.type === 'play') return action.type === 'playCard' && action.use === ask.use && state.cards[action.card] === ask.card
+  if (ask.type === 'break') return action.type === 'breakBarrier' && sameKinds(state, action.cards, ask.cards)
   // The fields can be in a different order, so compare them one by one.
   return Object.entries(ask).every(([key, value]) => action[key as keyof Action] === value)
 }
@@ -75,6 +83,12 @@ export function act(lesson: Lesson, progress: Progress, action: Action): Progres
 export function askedAction({ state, asks }: Progress): Action | null {
   if (asks.length === 0) return null
   const [ask] = asks
+  if (ask.type === 'break') {
+    const [barrier] = barriersBeside(state)
+    const way = waysToOpen(state, barrier).find(({ cards }) => sameKinds(state, cards, ask.cards))
+    if (way === undefined) throw new Error(`${ask.cards.join()} can't open this barrier`)
+    return { type: 'breakBarrier', barrier, cards: way.cards }
+  }
   if (ask.type !== 'play') return ask
   const { hand, tokens } = state.players[state.currentPlayer]
   const card = [...hand, ...tokens].find((id) => state.cards[id] === ask.card)
@@ -83,6 +97,8 @@ export function askedAction({ state, asks }: Progress): Action | null {
 }
 
 export const play = (card: CardTypeId, use: CardUse = 'skill'): Ask => ({ type: 'play', card, use })
+/** Breaks the barrier the player stands beside, with these kinds of cards. */
+export const breakWith = (...cards: CardTypeId[]): Ask => ({ type: 'break', cards })
 export const move = (to: HexId): Ask => ({ type: 'move', to })
 
 interface Scene {

@@ -39,7 +39,7 @@ export function BarrierWall({ state, index }: { state: GameState; index: number 
   const middle = [0, 1].map((axis) => edges.reduce((sum, edge) => sum + edge.middle[axis], 0) / edges.length)
   const [{ middle: sign }] = edges.toSorted((a, b) => Math.hypot(a.middle[0] - middle[0], a.middle[1] - middle[1]) - Math.hypot(b.middle[0] - middle[0], b.middle[1] - middle[1]))
   const width = (revealed ? parts.length : 1) * PART_WIDTH + 8
-  const needs = parts.map(({ terrain, isBroken }) => `1 ${TERRAIN_NEEDS[terrain]}${isBroken ? ' (broken)' : ''}`).join(', ')
+  const needs = parts.map((terrain) => `1 ${TERRAIN_NEEDS[terrain]}`).join(', ')
   return (
     <g className="barrier-wall">
       <title>{revealed ? `Barrier: takes ${needs}` : 'Barrier: stand beside it to see what it takes'}</title>
@@ -49,11 +49,10 @@ export function BarrierWall({ state, index }: { state: GameState; index: number 
         <rect className="sign" x={-width / 2} y={-15} width={width} height={30} rx={6} />
         {!revealed && <text y={6}>?</text>}
         {revealed &&
-          parts.map(({ terrain, isBroken }, i) => (
+          parts.map((terrain, i) => (
             <g key={i} transform={`translate(${(i - (parts.length - 1) / 2) * PART_WIDTH} 0)`}>
-              <circle r={10} fill={TERRAIN_COLOURS[terrain]} opacity={isBroken ? 0.3 : 1} />
-              <path className="terrain" transform="scale(.5)" d={TERRAIN_SYMBOLS[terrain]} opacity={isBroken ? 0.3 : 1} />
-              {isBroken && <path className="tick" d="M-6 0 L-2 5 L7 -6" />}
+              <circle r={10} fill={TERRAIN_COLOURS[terrain]} />
+              <path className="terrain" transform="scale(.5)" d={TERRAIN_SYMBOLS[terrain]} />
             </g>
           ))}
       </g>

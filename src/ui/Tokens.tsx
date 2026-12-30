@@ -4,6 +4,7 @@ import type { Action, CardId, GameState } from '../engine/types'
 import { ActionButton } from './ActionButton'
 import { TokenArt } from './CardArt'
 import { CardUseLabel } from './CardUseLabel'
+import { playedStatus } from './playedStatus'
 import { previewOn } from './previewOn'
 
 interface Props {
@@ -16,19 +17,21 @@ interface Props {
 /** The current player's tokens, including those played this turn. */
 export function Tokens({ state, canPlay, onAction, onPreview }: Props) {
   const { tokens } = state.players[state.currentPlayer]
-  const played = state.turn.played.map(({ card }) => card).filter((id) => CARD_TYPES[state.cards[id]].isToken)
+  const played = state.turn.played.filter(({ card }) => CARD_TYPES[state.cards[card]].isToken)
   if (tokens.length + played.length === 0) return null
 
   return (
     <div className="tokens" role="group" aria-label="Your tokens">
-      {[...tokens, ...played].toSorted().map((id) => {
+      {[...tokens, ...played.map(({ card }) => card)].toSorted().map((id) => {
         const type = state.cards[id]
         const use = CARD_TYPES[type].singleUse!
         const takeBack: Action = { type: 'takeBack', card: id }
-        const isPlayed = played.includes(id)
-        const label = !isPlayed ? 'Use' : whyIllegal(state, takeBack) === null ? 'Cancel' : 'Used up'
+        const playedToken = played.find(({ card }) => card === id)
+        const isPlayed = playedToken !== undefined
+        const status = playedToken && playedStatus(state, playedToken)
+        const label = !isPlayed ? 'Use' : whyIllegal(state, takeBack) === null ? 'Cancel' : status === 'selected' ? 'In use' : 'Used up'
         return (
-          <div className={isPlayed ? 'token played' : 'token'} key={id} title={CARD_TYPES[type].name} {...previewOn(id, onPreview)}>
+          <div className={isPlayed ? `token played ${status}` : 'token'} key={id} title={CARD_TYPES[type].name} {...previewOn(id, onPreview)}>
             <svg className="token-art" viewBox="-15 -15 30 30" aria-hidden="true">
               <TokenArt type={type} size={13} />
             </svg>

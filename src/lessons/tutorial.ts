@@ -1,5 +1,5 @@
 import { hexAt } from '../engine/hex'
-import { move, play, scene, type Lesson } from './lesson'
+import { breakWith, move, play, scene, type Lesson } from './lesson'
 
 const FIRE = hexAt(3, 2)
 const FINISH = [0, 1, 2, 3, 4].map((row) => hexAt(7, row))
@@ -135,8 +135,8 @@ export const TUTORIAL: Lesson = {
     },
     {
       title: 'Break the barrier',
-      text: 'You may use several cards, but all parts must break in the same turn, or it closes again. Break the Trek part with your Pathfinder’s last point. Then play your Wader and break the Wade part.',
-      asks: [{ type: 'breakBarrier', barrier: 0, part: 0 }, play('wader'), { type: 'breakBarrier', barrier: 0, part: 1 }],
+      text: 'You have the cards, so you can break it. There are several ways, and the cards you choose are used up. Your Pathfinder still has 1 point: click “Break barrier” and choose the Pathfinder and the Wader. Then you keep your Raft and your Porters.',
+      asks: [breakWith('pathfinder', 'wader')],
       spot: 'map',
     },
     {
