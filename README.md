@@ -1,32 +1,58 @@
-# React + TypeScript + Vite
+# Mistwood
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A deck-building race through a cloud forest, played in the browser. Lift the mist, hire better companions, break through the barriers and be the first to reach the lost observatory.
 
-Currently, two official plugins are available:
+For 2 to 4 players on one screen. The computer can take any seat.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+![A game in progress: misty hexes, the market and a hand of cards](docs/game.png)
 
-## React Compiler
+## Play
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+git clone https://github.com/mathijsSchokkaert/mistwood.git
+cd mistwood
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open the address it prints and choose **Learn to play** for a short tutorial.
+
+## Rules in short
+
+- **Cards:** you hold 4 cards. Use each one either for its skill or for its supplies, never both. Unused cards can stay in your hand for the next turn.
+- **Moving:** Trek crosses meadows, Climb crosses cliffs and Wade crosses water. One card has to pay a tile's whole cost. Several icons on a card mean you choose one of them.
+- **Mist:** stepping next to a misty tile reveals it for everyone. Nobody can enter fire.
+- **Market:** buy up to one card per turn. There are 3 copies of each. When a pile sells out, the reserve opens.
+- **Barriers:** a barrier has 1 to 3 parts, hidden until someone stands beside it. Break all its parts in one turn and it stays open for everyone.
+- **Tokens:** some tiles hold a token. Stand there and discard cards to take it, then use it once.
+- **Winning:** when someone reaches the observatory, the round is finished. If several players arrive, the one who opened the most barriers wins.
+
+## Features
+
+- Maps built from a seed: the same seed gives the same map
+- Computer players at three levels, which only use what a person in their seat could see
+- Games are saved in your browser, so you can continue later
+- An end screen that replays the race
+
+![The end screen, with the route each player took](docs/end-screen.png)
+
+## How it works
+
+The game is written in TypeScript and React, and has two parts:
+
+- [`src/engine`](src/engine) holds the rules. It knows nothing about the screen. The game is plain data, and `applyAction(state, action)` returns the next state without changing the old one.
+- [`src/ui`](src/ui) draws the state and sends the player's actions to the engine.
+
+All chance comes from the seed. A saved game is therefore just the seed, the players and the list of actions, which are played again when the game loads.
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits and license
+
+Mistwood is inspired by the board game *The Quest for El Dorado* by Reiner Knizia. It is an independent fan project with its own name, maps, cards and art, and is not connected to that game's designer or publishers.
+
+The code is available under the [MIT License](LICENSE).
